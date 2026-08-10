@@ -25,6 +25,8 @@ First boot takes a few minutes (native build of the `canvas` OCR-rendering depen
 
 Open **http://localhost:3000**. MinIO's console is at **http://localhost:9001** if you want to inspect stored files directly.
 
+If you later put this behind a reverse proxy that terminates HTTPS, set `COOKIE_SECURE=true` in `.env` — it defaults to `false` so login works out of the box over plain HTTP (a `Secure` cookie is silently dropped by every browser over HTTP, which breaks login with no visible error).
+
 ### Demo accounts (seeded)
 
 | Email | Password | Role |

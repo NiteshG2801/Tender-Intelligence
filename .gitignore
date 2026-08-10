@@ -10,3 +10,4 @@ storage-data/
 minio-data/
 postgres-data/
 *.tsbuildinfo
+.claude/

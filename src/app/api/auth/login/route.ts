@@ -35,7 +35,12 @@ export async function POST(req: NextRequest) {
   res.cookies.set(SESSION_COOKIE, session.id, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    // Deliberately NOT tied to NODE_ENV: this app is commonly self-hosted
+    // behind plain HTTP (e.g. straight `docker compose up`, or a bare VPS
+    // port) even in a "production" build. A `Secure` cookie is silently
+    // dropped by every browser over HTTP, which breaks login with no visible
+    // error. Opt in explicitly once this is actually served over HTTPS.
+    secure: process.env.COOKIE_SECURE === 'true',
     path: '/',
     expires: session.expiresAt
   });

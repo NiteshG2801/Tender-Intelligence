@@ -62,7 +62,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql://tender:tender_dev_password@db:5432/tender?schema=public}
-      SESSION_SECRET: ${SESSION_SECRET:-change-this-to-a-long-random-string-before-any-real-use}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
       S3_ENDPOINT: http://minio:9000
       S3_ACCESS_KEY: ${MINIO_ROOT_USER:-tender_minio}
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-tender_minio_secret}
