@@ -12,13 +12,16 @@ import type { CriterionResult, DocumentResult, FieldExtractionResult, RiskResult
  */
 
 export async function persistExtractedFields(tenderId: string, results: FieldExtractionResult[]): Promise<void> {
-  for (const r of results) {
-    const current = await db.extractedField.findFirst({
-      where: { tenderId, fieldKey: r.fieldKey, supersededById: null },
-      orderBy: { createdAt: 'desc' }
-    });
+  const current = await db.extractedField.findMany({
+    where: { tenderId, supersededById: null },
+    orderBy: { createdAt: 'asc' }
+  });
+  const currentByKey = new Map(current.map((c) => [c.fieldKey, c]));
 
-    if (!current) {
+  for (const r of results) {
+    const existing = currentByKey.get(r.fieldKey);
+
+    if (!existing) {
       await db.extractedField.create({
         data: {
           tenderId,
@@ -34,7 +37,13 @@ export async function persistExtractedFields(tenderId: string, results: FieldExt
       continue;
     }
 
-    const unchanged = normalizeValue(current.value ?? '') === normalizeValue(r.value ?? '') && current.status === r.status;
+    // A manual correction is a deliberate human override (see the fields
+    // PATCH route) -- re-analysis must never silently supersede it back to
+    // the engine's original value. The user can re-correct or confirm the
+    // field explicitly if a newer engine-extracted value should replace it.
+    if (existing.clause?.startsWith('Manually entered')) continue;
+
+    const unchanged = normalizeValue(existing.value ?? '') === normalizeValue(r.value ?? '') && existing.status === r.status;
     if (unchanged) continue;
 
     const created = await db.extractedField.create({
@@ -49,7 +58,7 @@ export async function persistExtractedFields(tenderId: string, results: FieldExt
         status: r.status
       }
     });
-    await db.extractedField.update({ where: { id: current.id }, data: { supersededById: created.id } });
+    await db.extractedField.update({ where: { id: existing.id }, data: { supersededById: created.id } });
   }
 }
 

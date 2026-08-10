@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Card } from '@/components/ui/Card';
 import { Input, Label, Textarea } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -41,6 +42,7 @@ export function ChecklistClient({
   libraryDocs: LibraryDoc[];
   canEdit: boolean;
 }) {
+  const router = useRouter();
   const [criteria, setCriteria] = useState(initialCriteria);
   const [mandatoryFilter, setMandatoryFilter] = useState<'all' | 'mandatory' | 'desirable'>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -90,6 +92,10 @@ export function ChecklistClient({
               : c
           )
         );
+        // Re-fetches the shared TenderLayout status/ready-to-submit badges so
+        // they can't go stale after a PATCH that may have changed the
+        // eligibility verdict.
+        router.refresh();
       } else {
         alert(data.error ?? 'Failed to save.');
       }

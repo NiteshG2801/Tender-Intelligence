@@ -1,20 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { requireUser } from '@/lib/auth/session';
+import { requireRoleOrResponse } from '@/lib/auth/session';
 import { recordAudit } from '@/lib/audit';
 import { buildCorpus, analysisEngine } from '@/lib/engine';
 import { persistCriteria, persistDocuments, persistExtractedFields, persistRisks } from '@/lib/engine/persist';
-import { recomputeReadyToSubmit } from '@/lib/readyToSubmit';
+import { syncTenderStatusFromVerdict } from '@/lib/tenderStatus';
 
 export const runtime = 'nodejs';
 
 export async function POST(_req: NextRequest, { params }: { params: { id: string } }) {
-  let user;
-  try {
-    user = await requireUser();
-  } catch {
-    return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });
-  }
+  const auth = await requireRoleOrResponse('REVIEWER', 'Viewers cannot run analysis.');
+  if ('response' in auth) return auth.response;
+  const { user } = auth;
 
   const tender = await db.tender.findUnique({ where: { id: params.id } });
   if (!tender) {
@@ -34,16 +31,18 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
   const risks = analysisEngine.detectRisks(corpus);
   const documents = analysisEngine.detectSubmissionDocuments(corpus);
 
-  await persistExtractedFields(tender.id, fields);
-  const newCriteria = await persistCriteria(tender.id, criteria);
-  const newRisks = await persistRisks(tender.id, risks);
-  const newDocuments = await persistDocuments(tender.id, documents);
+  const [, newCriteria, newRisks, newDocuments] = await Promise.all([
+    persistExtractedFields(tender.id, fields),
+    persistCriteria(tender.id, criteria),
+    persistRisks(tender.id, risks),
+    persistDocuments(tender.id, documents)
+  ]);
 
-  if (tender.status === 'SCREENING') {
-    await db.tender.update({ where: { id: tender.id }, data: { status: 'CHECKLIST_IN_PROGRESS' } });
-  }
-
-  await recomputeReadyToSubmit(tender.id);
+  // Recomputes the verdict and advances Tender.status accordingly (including
+  // out of ELIGIBLE/NOT_ELIGIBLE, not just out of SCREENING) so a re-analysis
+  // that adds a new mandatory item can never leave a stale ELIGIBLE badge
+  // showing. Also recomputes the readyToSubmit gate.
+  await syncTenderStatusFromVerdict(tender.id);
 
   await recordAudit(db, {
     userId: user.id,

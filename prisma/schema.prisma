@@ -104,7 +104,6 @@ model Tender {
   riskItems           RiskItem[]
   clarifications      ClarificationQuestion[]
   auditLogs           AuditLog[]
-  documentLinks       CompanyDocumentLink[]
 }
 
 model TenderFile {
@@ -224,18 +223,6 @@ model CompanyDocumentLibrary {
 
   criteriaEvidence EligibilityCriterion[]
   mappedDocuments  SubmissionDocument[]
-  tenderLinks      CompanyDocumentLink[]
-}
-
-model CompanyDocumentLink {
-  id         String                 @id @default(cuid())
-  tenderId   String
-  tender     Tender                 @relation(fields: [tenderId], references: [id], onDelete: Cascade)
-  documentId String
-  document   CompanyDocumentLibrary @relation(fields: [documentId], references: [id])
-  linkedAt   DateTime               @default(now())
-
-  @@unique([tenderId, documentId])
 }
 
 model RiskItem {

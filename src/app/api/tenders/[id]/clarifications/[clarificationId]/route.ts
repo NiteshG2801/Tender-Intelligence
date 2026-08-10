@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
-import { requireUser, roleAtLeast } from '@/lib/auth/session';
+import { requireRoleOrResponse } from '@/lib/auth/session';
 import { recordAudit } from '@/lib/audit';
 
 const UpdateSchema = z.object({
@@ -12,15 +12,9 @@ const UpdateSchema = z.object({
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string; clarificationId: string } }) {
-  let user;
-  try {
-    user = await requireUser();
-  } catch {
-    return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });
-  }
-  if (!roleAtLeast(user.role, 'REVIEWER')) {
-    return NextResponse.json({ error: 'Viewers cannot edit clarification questions.' }, { status: 403 });
-  }
+  const auth = await requireRoleOrResponse('REVIEWER', 'Viewers cannot edit clarification questions.');
+  if ('response' in auth) return auth.response;
+  const { user } = auth;
 
   const existing = await db.clarificationQuestion.findUnique({ where: { id: params.clarificationId } });
   if (!existing || existing.tenderId !== params.id) {
@@ -54,15 +48,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string; clarificationId: string } }) {
-  let user;
-  try {
-    user = await requireUser();
-  } catch {
-    return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });
-  }
-  if (!roleAtLeast(user.role, 'REVIEWER')) {
-    return NextResponse.json({ error: 'Viewers cannot delete clarification questions.' }, { status: 403 });
-  }
+  const auth = await requireRoleOrResponse('REVIEWER', 'Viewers cannot delete clarification questions.');
+  if ('response' in auth) return auth.response;
+  const { user } = auth;
 
   const existing = await db.clarificationQuestion.findUnique({ where: { id: params.clarificationId } });
   if (!existing || existing.tenderId !== params.id) {

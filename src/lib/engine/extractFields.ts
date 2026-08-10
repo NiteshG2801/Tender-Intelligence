@@ -37,9 +37,13 @@ function findMatches(pattern: FieldPattern, corpus: CorpusChunk[]): RawMatch[] {
 
 function pickLatestAddendum(matches: RawMatch[]): RawMatch {
   return [...matches].sort((a, b) => {
-    const seqA = a.chunk.addendumSeq ?? -1;
-    const seqB = b.chunk.addendumSeq ?? -1;
-    if (seqA !== seqB) return seqB - seqA;
+    const seqA = a.chunk.addendumSeq;
+    const seqB = b.chunk.addendumSeq;
+    // Only compare by sequence number when both addenda actually have one --
+    // an addendum/corrigendum filename with no digit (seq undefined) must
+    // still be able to win on upload recency, not be forced to lose against
+    // any numbered addendum regardless of which was actually issued later.
+    if (seqA != null && seqB != null && seqA !== seqB) return seqB - seqA;
     return b.chunk.uploadedAt.getTime() - a.chunk.uploadedAt.getTime();
   })[0];
 }

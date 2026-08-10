@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { requireUser } from '@/lib/auth/session';
+import { requireUser, requireRoleOrResponse } from '@/lib/auth/session';
 import { recordAudit } from '@/lib/audit';
 import { extractZip } from '@/lib/parsing/zip';
 import { parseSingleFile } from '@/lib/parsing/ingest';
@@ -33,12 +33,9 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 }
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
-  let user;
-  try {
-    user = await requireUser();
-  } catch {
-    return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });
-  }
+  const auth = await requireRoleOrResponse('REVIEWER', 'Viewers cannot upload tender files.');
+  if ('response' in auth) return auth.response;
+  const { user } = auth;
 
   const tender = await db.tender.findUnique({ where: { id: params.id } });
   if (!tender) {
@@ -60,9 +57,13 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const buffer = Buffer.from(await file.arrayBuffer());
     const kind = detectKind(file.name);
     if (kind === 'zip') {
-      const entries = extractZip(buffer);
-      for (const entry of entries) {
-        pending.push({ filename: entry.filename, buffer: entry.buffer });
+      try {
+        const entries = extractZip(buffer);
+        for (const entry of entries) {
+          pending.push({ filename: entry.filename, buffer: entry.buffer });
+        }
+      } catch (err) {
+        return NextResponse.json({ error: `${file.name}: ${err instanceof Error ? err.message : String(err)}` }, { status: 400 });
       }
     } else {
       pending.push({ filename: file.name, buffer });

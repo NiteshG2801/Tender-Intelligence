@@ -34,7 +34,15 @@ const PARSE_STATUS_TONE: Record<string, 'pass' | 'conditional' | 'fail' | 'unkno
   FAILED: 'fail'
 };
 
-export function UploadClient({ tenderId, initialFiles }: { tenderId: string; initialFiles: FileRow[] }) {
+export function UploadClient({
+  tenderId,
+  initialFiles,
+  canEdit
+}: {
+  tenderId: string;
+  initialFiles: FileRow[];
+  canEdit: boolean;
+}) {
   const router = useRouter();
   const [files, setFiles] = useState(initialFiles);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -109,35 +117,44 @@ export function UploadClient({ tenderId, initialFiles }: { tenderId: string; ini
     <div className="space-y-6">
       <p className="text-xs text-ink-faint">Upload &amp; Document Map — Phase 1</p>
 
-      <Card
-        padding="lg"
-        variant={dragOver ? 'pressed' : 'raised'}
-        className="text-center cursor-pointer border-2 border-dashed border-transparent"
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragOver(true);
-        }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragOver(false);
-          if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files);
-        }}
-        onClick={() => inputRef.current?.click()}
-      >
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          accept=".zip,.pdf,.docx,.doc,.xlsx,.xls"
-          className="hidden"
-          onChange={(e) => e.target.files && uploadFiles(e.target.files)}
-        />
-        <p className="text-sm text-ink-soft">
-          {uploading ? 'Uploading and parsing…' : 'Drag & drop tender files here, or click to browse'}
-        </p>
-        <p className="text-xs text-ink-faint mt-1">ZIP, PDF, DOCX, XLSX — single files, volumes, or addenda</p>
-      </Card>
+      {canEdit ? (
+        <Card
+          padding="lg"
+          variant={dragOver ? 'pressed' : 'raised'}
+          className="text-center cursor-pointer border-2 border-dashed border-transparent"
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragOver(false);
+            if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files);
+          }}
+          onClick={() => inputRef.current?.click()}
+        >
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            accept=".zip,.pdf,.docx,.xlsx"
+            className="hidden"
+            onChange={(e) => e.target.files && uploadFiles(e.target.files)}
+          />
+          <p className="text-sm text-ink-soft">
+            {uploading ? 'Uploading and parsing…' : 'Drag & drop tender files here, or click to browse'}
+          </p>
+          <p className="text-xs text-ink-faint mt-1">
+            ZIP, PDF, DOCX, XLSX — single files, volumes, or addenda (legacy binary .doc/.xls aren't supported; save
+            as .docx/.xlsx first)
+          </p>
+        </Card>
+      ) : (
+        <Card padding="lg" className="text-center text-ink-soft">
+          Viewers cannot upload files. Contact a reviewer or bid manager to add documents.
+        </Card>
+      )}
 
       {uploadWarnings.length > 0 && (
         <Card padding="md" className="border-l-4 border-status-conditional-fg">
@@ -170,7 +187,16 @@ export function UploadClient({ tenderId, initialFiles }: { tenderId: string; ini
                   {f.isAddendum ? ` · Addendum${f.addendumSeq ? ` #${f.addendumSeq}` : ''}` : ''}
                 </p>
               </div>
-              <Badge tone={PARSE_STATUS_TONE[f.parseStatus] ?? 'unknown'}>{f.parseStatus}</Badge>
+              <div className="flex items-center gap-2 shrink-0">
+                <Badge tone={PARSE_STATUS_TONE[f.parseStatus] ?? 'unknown'}>{f.parseStatus}</Badge>
+                <a
+                  href={`/api/tenders/${tenderId}/files/${f.id}/download`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-xs text-accent-600 hover:underline"
+                >
+                  Download
+                </a>
+              </div>
             </div>
             {f.parseError && <p className="text-xs text-status-fail-fg mt-2">{f.parseError}</p>}
             {expanded.has(f.id) && (
@@ -194,18 +220,20 @@ export function UploadClient({ tenderId, initialFiles }: { tenderId: string; ini
         ))}
       </div>
 
-      <Card padding="md" className="flex items-center justify-between">
-        <div>
-          <p className="text-sm text-ink font-medium">Run analysis</p>
-          <p className="text-xs text-ink-soft">
-            Extracts screening fields, detects eligibility criteria, risks and submission documents from everything
-            parsed above.
-          </p>
-        </div>
-        <Button variant="primary" onClick={runAnalysis} disabled={analyzing || files.length === 0}>
-          {analyzing ? 'Analyzing…' : 'Run analysis'}
-        </Button>
-      </Card>
+      {canEdit && (
+        <Card padding="md" className="flex items-center justify-between">
+          <div>
+            <p className="text-sm text-ink font-medium">Run analysis</p>
+            <p className="text-xs text-ink-soft">
+              Extracts screening fields, detects eligibility criteria, risks and submission documents from everything
+              parsed above.
+            </p>
+          </div>
+          <Button variant="primary" onClick={runAnalysis} disabled={analyzing || files.length === 0}>
+            {analyzing ? 'Analyzing…' : 'Run analysis'}
+          </Button>
+        </Card>
+      )}
 
       {analysisSummary && (
         <Card padding="md">

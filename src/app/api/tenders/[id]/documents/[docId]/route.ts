@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
-import { requireUser, roleAtLeast } from '@/lib/auth/session';
+import { requireRoleOrResponse } from '@/lib/auth/session';
 import { recordAudit } from '@/lib/audit';
 import { syncTenderStatusFromVerdict } from '@/lib/tenderStatus';
 
@@ -15,15 +15,9 @@ const UpdateSchema = z.object({
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string; docId: string } }) {
-  let user;
-  try {
-    user = await requireUser();
-  } catch {
-    return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });
-  }
-  if (!roleAtLeast(user.role, 'REVIEWER')) {
-    return NextResponse.json({ error: 'Viewers cannot edit the document tracker.' }, { status: 403 });
-  }
+  const auth = await requireRoleOrResponse('REVIEWER', 'Viewers cannot edit the document tracker.');
+  if ('response' in auth) return auth.response;
+  const { user } = auth;
 
   const existing = await db.submissionDocument.findUnique({ where: { id: params.docId } });
   if (!existing || existing.tenderId !== params.id) {

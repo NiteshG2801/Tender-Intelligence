@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input, Label } from '@/components/ui/Input';
@@ -45,6 +46,7 @@ export function DocumentsClient({
   canEdit: boolean;
   readyToSubmit: boolean;
 }) {
+  const router = useRouter();
   const [documents, setDocuments] = useState(initialDocs);
   const [mandatoryFilter, setMandatoryFilter] = useState<'all' | 'mandatory' | 'desirable'>('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -87,6 +89,10 @@ export function DocumentsClient({
             : d
         )
       );
+      // Re-fetches the server-rendered readyToSubmit prop (and the shared
+      // TenderLayout status badge) so they can't go stale after a PATCH that
+      // may have flipped the ready-to-submit gate.
+      router.refresh();
     } else {
       alert(data.error ?? 'Failed to save.');
     }

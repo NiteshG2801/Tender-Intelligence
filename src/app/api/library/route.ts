@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { requireUser, roleAtLeast } from '@/lib/auth/session';
+import { requireUser, requireRoleOrResponse } from '@/lib/auth/session';
 import { buildStorageKey, uploadObject } from '@/lib/storage/s3';
 import { mimeFromFilename } from '@/lib/parsing/mime';
 import { recordAudit } from '@/lib/audit';
@@ -18,15 +18,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  let user;
-  try {
-    user = await requireUser();
-  } catch {
-    return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });
-  }
-  if (!roleAtLeast(user.role, 'REVIEWER')) {
-    return NextResponse.json({ error: 'Viewers cannot add company documents.' }, { status: 403 });
-  }
+  const auth = await requireRoleOrResponse('REVIEWER', 'Viewers cannot add company documents.');
+  if ('response' in auth) return auth.response;
+  const { user } = auth;
 
   const formData = await req.formData().catch(() => null);
   if (!formData) {

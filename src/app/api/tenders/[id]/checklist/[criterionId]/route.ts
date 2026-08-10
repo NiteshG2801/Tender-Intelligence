@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
-import { requireUser, roleAtLeast } from '@/lib/auth/session';
+import { requireRoleOrResponse } from '@/lib/auth/session';
 import { recordAudit } from '@/lib/audit';
 import { syncTenderStatusFromVerdict } from '@/lib/tenderStatus';
 
@@ -15,15 +15,9 @@ const UpdateSchema = z.object({
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string; criterionId: string } }) {
-  let user;
-  try {
-    user = await requireUser();
-  } catch {
-    return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });
-  }
-  if (!roleAtLeast(user.role, 'REVIEWER')) {
-    return NextResponse.json({ error: 'Viewers cannot edit the checklist.' }, { status: 403 });
-  }
+  const auth = await requireRoleOrResponse('REVIEWER', 'Viewers cannot edit the checklist.');
+  if ('response' in auth) return auth.response;
+  const { user } = auth;
 
   const body = await req.json().catch(() => null);
   const parsed = UpdateSchema.safeParse(body);

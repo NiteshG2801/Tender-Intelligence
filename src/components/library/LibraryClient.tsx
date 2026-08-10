@@ -149,6 +149,9 @@ export function LibraryClient({ documents: initialDocs, canEdit, canDelete }: { 
             </div>
             <div className="flex items-center gap-2 shrink-0">
               {d.expiryDate && <Badge tone={expiryTone(d.expiryDate)}>{expiryTone(d.expiryDate) === 'fail' ? 'EXPIRED' : expiryTone(d.expiryDate) === 'conditional' ? 'EXPIRING SOON' : 'VALID'}</Badge>}
+              <a href={`/api/library/${d.id}/download`} className="text-xs text-accent-600 hover:underline">
+                Download
+              </a>
               {canDelete && (
                 <Button variant="danger" size="sm" onClick={() => remove(d.id)}>
                   Remove

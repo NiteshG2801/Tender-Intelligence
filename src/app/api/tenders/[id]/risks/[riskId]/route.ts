@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
-import { requireUser, roleAtLeast } from '@/lib/auth/session';
+import { requireRoleOrResponse } from '@/lib/auth/session';
 import { recordAudit } from '@/lib/audit';
 
 const UpdateSchema = z.object({
@@ -12,15 +12,9 @@ const UpdateSchema = z.object({
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string; riskId: string } }) {
-  let user;
-  try {
-    user = await requireUser();
-  } catch {
-    return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });
-  }
-  if (!roleAtLeast(user.role, 'REVIEWER')) {
-    return NextResponse.json({ error: 'Viewers cannot edit risks.' }, { status: 403 });
-  }
+  const auth = await requireRoleOrResponse('REVIEWER', 'Viewers cannot edit risks.');
+  if ('response' in auth) return auth.response;
+  const { user } = auth;
 
   const existing = await db.riskItem.findUnique({ where: { id: params.riskId } });
   if (!existing || existing.tenderId !== params.id) {
@@ -54,15 +48,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string; riskId: string } }) {
-  let user;
-  try {
-    user = await requireUser();
-  } catch {
-    return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });
-  }
-  if (!roleAtLeast(user.role, 'BID_MANAGER')) {
-    return NextResponse.json({ error: 'Only a bid manager or admin can remove a risk item.' }, { status: 403 });
-  }
+  const auth = await requireRoleOrResponse('BID_MANAGER', 'Only a bid manager or admin can remove a risk item.');
+  if ('response' in auth) return auth.response;
+  const { user } = auth;
 
   const existing = await db.riskItem.findUnique({ where: { id: params.riskId } });
   if (!existing || existing.tenderId !== params.id) {

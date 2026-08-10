@@ -54,6 +54,9 @@ export function RisksClient({
     });
     if (res.ok) {
       setRisks((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+    } else {
+      const data = await res.json().catch(() => ({}));
+      alert(data.error ?? 'Failed to save.');
     }
   }
 
@@ -85,6 +88,9 @@ export function RisksClient({
     });
     if (res.ok) {
       setClarifications((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+    } else {
+      const data = await res.json().catch(() => ({}));
+      alert(data.error ?? 'Failed to save.');
     }
   }
 

@@ -1,18 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { requireUser, roleAtLeast } from '@/lib/auth/session';
+import { requireRoleOrResponse } from '@/lib/auth/session';
+import { recordAudit } from '@/lib/audit';
 import { deleteObject } from '@/lib/storage/s3';
 
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
-  let user;
-  try {
-    user = await requireUser();
-  } catch {
-    return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });
-  }
-  if (!roleAtLeast(user.role, 'BID_MANAGER')) {
-    return NextResponse.json({ error: 'Only a bid manager or admin can remove a company document.' }, { status: 403 });
-  }
+  const auth = await requireRoleOrResponse('BID_MANAGER', 'Only a bid manager or admin can remove a company document.');
+  if ('response' in auth) return auth.response;
+  const { user } = auth;
 
   const doc = await db.companyDocumentLibrary.findUnique({ where: { id: params.id } });
   if (!doc) {
@@ -30,6 +25,14 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
 
   await db.companyDocumentLibrary.delete({ where: { id: doc.id } });
   await deleteObject(doc.storageKey).catch(() => undefined);
+
+  await recordAudit(db, {
+    userId: user.id,
+    entityType: 'CompanyDocumentLibrary',
+    entityId: doc.id,
+    fieldName: 'delete',
+    oldValue: doc.label
+  });
 
   return NextResponse.json({ ok: true });
 }

@@ -1,8 +1,12 @@
 import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
+import { getCurrentUser } from '@/lib/auth/session';
 import { UploadClient } from '@/components/upload/UploadClient';
 
 export default async function UploadPage({ params }: { params: { id: string } }) {
+  const user = await getCurrentUser();
+  if (!user) return null;
+
   const tender = await db.tender.findUnique({
     where: { id: params.id },
     include: {
@@ -18,6 +22,7 @@ export default async function UploadPage({ params }: { params: { id: string } })
     <div className="max-w-5xl mx-auto px-6 space-y-6">
       <UploadClient
         tenderId={tender.id}
+        canEdit={user.role !== 'VIEWER'}
         initialFiles={tender.files.map((f) => ({
           id: f.id,
           filename: f.filename,

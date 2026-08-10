@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
-import { requireUser } from '@/lib/auth/session';
+import { requireUser, requireRoleOrResponse } from '@/lib/auth/session';
 import { recordAudit } from '@/lib/audit';
 
 const CreateTenderSchema = z.object({
@@ -32,12 +32,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  let user;
-  try {
-    user = await requireUser();
-  } catch {
-    return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });
-  }
+  const auth = await requireRoleOrResponse('REVIEWER', 'Viewers cannot create tenders.');
+  if ('response' in auth) return auth.response;
+  const { user } = auth;
 
   const body = await req.json().catch(() => null);
   const parsed = CreateTenderSchema.safeParse(body);

@@ -22,8 +22,12 @@ export type SupportedKind = 'pdf' | 'docx' | 'xlsx' | 'zip' | 'unsupported';
 export function detectKind(filename: string, mimeType?: string): SupportedKind {
   const ext = filename.toLowerCase().split('.').pop() ?? '';
   if (ext === 'pdf' || mimeType === 'application/pdf') return 'pdf';
-  if (ext === 'docx' || ext === 'doc') return 'docx';
-  if (ext === 'xlsx' || ext === 'xls') return 'xlsx';
+  // .docx/.xlsx only: mammoth and ExcelJS read the modern zip-based OOXML
+  // format, not the legacy binary OLE Compound File format real pre-2007
+  // .doc/.xls files use -- routing those here would fail to parse anyway,
+  // so they're reported as unsupported rather than silently mis-typed.
+  if (ext === 'docx') return 'docx';
+  if (ext === 'xlsx') return 'xlsx';
   if (ext === 'zip') return 'zip';
   return 'unsupported';
 }
