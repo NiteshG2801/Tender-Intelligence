@@ -1,0 +1,125 @@
+import { FIELD_PATTERNS, type FieldPattern } from './fieldPatterns';
+import { boundToSentence, extractExcerpt, normalizeValue } from './textUtils';
+import type { CorpusChunk, FieldExtractionResult } from './types';
+
+interface RawMatch {
+  value: string;
+  chunk: CorpusChunk;
+}
+
+function findMatches(pattern: FieldPattern, corpus: CorpusChunk[]): RawMatch[] {
+  const matches: RawMatch[] = [];
+
+  for (const chunk of corpus) {
+    const lower = chunk.text.toLowerCase();
+    for (const syn of pattern.synonyms) {
+      const idx = lower.indexOf(syn.toLowerCase());
+      if (idx === -1) continue;
+
+      let value: string | null = null;
+      if (pattern.mode === 'clause') {
+        value = extractExcerpt(chunk.text, idx, syn.length);
+      } else {
+        const window = boundToSentence(chunk.text, idx, pattern.lookaheadChars ?? 250);
+        const m = pattern.valueRegex ? window.match(pattern.valueRegex) : null;
+        value = m ? m[0].trim() : null;
+      }
+
+      if (value) {
+        matches.push({ value, chunk });
+        break; // one match per chunk per field is enough citation-wise
+      }
+    }
+  }
+
+  return matches;
+}
+
+function pickLatestAddendum(matches: RawMatch[]): RawMatch {
+  return [...matches].sort((a, b) => {
+    const seqA = a.chunk.addendumSeq ?? -1;
+    const seqB = b.chunk.addendumSeq ?? -1;
+    if (seqA !== seqB) return seqB - seqA;
+    return b.chunk.uploadedAt.getTime() - a.chunk.uploadedAt.getTime();
+  })[0];
+}
+
+export function extractFields(corpus: CorpusChunk[]): FieldExtractionResult[] {
+  const results: FieldExtractionResult[] = [];
+
+  for (const pattern of FIELD_PATTERNS) {
+    const allMatches = findMatches(pattern, corpus);
+    const baseMatches = allMatches.filter((m) => !m.chunk.isAddendum);
+    const addendumMatches = allMatches.filter((m) => m.chunk.isAddendum);
+
+    if (allMatches.length === 0) {
+      results.push({
+        fieldKey: pattern.key,
+        fieldLabel: pattern.label,
+        value: null,
+        sourceFileId: null,
+        page: null,
+        clause: null,
+        status: 'NOT_MENTIONED'
+      });
+      continue;
+    }
+
+    if (addendumMatches.length > 0) {
+      const winner = pickLatestAddendum(addendumMatches);
+      const priorCandidates = [...baseMatches, ...addendumMatches.filter((m) => m !== winner)];
+      const supersededPrior = priorCandidates.find((m) => normalizeValue(m.value) !== normalizeValue(winner.value));
+
+      results.push({
+        fieldKey: pattern.key,
+        fieldLabel: pattern.label,
+        value: winner.value,
+        sourceFileId: winner.chunk.fileId,
+        page: winner.chunk.page,
+        clause: winner.chunk.heading,
+        status: 'CONFIRMED',
+        supersedes: supersededPrior
+          ? {
+              value: supersededPrior.value,
+              sourceFileId: supersededPrior.chunk.fileId,
+              page: supersededPrior.chunk.page,
+              clause: supersededPrior.chunk.heading
+            }
+          : undefined
+      });
+      continue;
+    }
+
+    const distinctValues = new Set(baseMatches.map((m) => normalizeValue(m.value)));
+    if (distinctValues.size > 1) {
+      const summary = baseMatches
+        .filter((m, i, arr) => arr.findIndex((o) => normalizeValue(o.value) === normalizeValue(m.value)) === i)
+        .map((m) => `"${m.value}" (${m.chunk.filename}${m.chunk.page ? `, p.${m.chunk.page}` : ''})`)
+        .join(' vs. ');
+
+      results.push({
+        fieldKey: pattern.key,
+        fieldLabel: pattern.label,
+        value: `CONFLICTING VALUES FOUND: ${summary}`,
+        sourceFileId: baseMatches[0].chunk.fileId,
+        page: baseMatches[0].chunk.page,
+        clause: baseMatches[0].chunk.heading,
+        status: 'CLARIFICATION_REQUIRED'
+      });
+      continue;
+    }
+
+    const first = baseMatches[0];
+    results.push({
+      fieldKey: pattern.key,
+      fieldLabel: pattern.label,
+      value: first.value,
+      sourceFileId: first.chunk.fileId,
+      page: first.chunk.page,
+      clause: first.chunk.heading,
+      status: 'CONFIRMED'
+    });
+  }
+
+  return results;
+}

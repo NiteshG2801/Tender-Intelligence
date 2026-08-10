@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body {
+  background-color: theme('colors.base.DEFAULT');
+  color: theme('colors.ink.DEFAULT');
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: theme('fontFamily.sans');
+  line-height: 1.55;
+}
+
+::selection {
+  background-color: theme('colors.accent.300');
+}

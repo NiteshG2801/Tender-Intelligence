@@ -1,0 +1,9 @@
+node_modules
+.next
+.git
+storage-data
+minio-data
+postgres-data
+*.md
+.env
+.env.local

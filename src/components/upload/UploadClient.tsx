@@ -1,0 +1,224 @@
+'use client';
+
+import { useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { Badge } from '@/components/ui/Badge';
+import { detectMissingVolumes } from '@/lib/parsing/volumeCheck';
+
+interface SectionRow {
+  sectionIndex: number;
+  pageNumber: number | null;
+  heading: string | null;
+  charCount: number;
+  needsOcrReview: boolean;
+  ocrApplied: boolean;
+}
+
+interface FileRow {
+  id: string;
+  filename: string;
+  mimeType: string;
+  isAddendum: boolean;
+  addendumSeq: number | null;
+  parseStatus: string;
+  parseError: string | null;
+  sections: SectionRow[];
+}
+
+const PARSE_STATUS_TONE: Record<string, 'pass' | 'conditional' | 'fail' | 'unknown'> = {
+  PARSED: 'pass',
+  PARSING: 'conditional',
+  PENDING: 'unknown',
+  FAILED: 'fail'
+};
+
+export function UploadClient({ tenderId, initialFiles }: { tenderId: string; initialFiles: FileRow[] }) {
+  const router = useRouter();
+  const [files, setFiles] = useState(initialFiles);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [uploading, setUploading] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const [uploadWarnings, setUploadWarnings] = useState<string[]>([]);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analysisSummary, setAnalysisSummary] = useState<Record<string, number> | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const missingVolumes = useMemo(() => detectMissingVolumes(files), [files]);
+
+  async function refetchFiles() {
+    const res = await fetch(`/api/tenders/${tenderId}/files`);
+    if (res.ok) {
+      const data = await res.json();
+      setFiles(data.files);
+    }
+  }
+
+  async function uploadFiles(fileList: FileList | File[]) {
+    const list = Array.from(fileList);
+    if (list.length === 0) return;
+    setUploading(true);
+    setUploadWarnings([]);
+    try {
+      const formData = new FormData();
+      for (const f of list) formData.append('files', f);
+      const res = await fetch(`/api/tenders/${tenderId}/files`, { method: 'POST', body: formData });
+      const data = await res.json();
+      if (res.ok) {
+        const warnings = (data.results as { filename: string; status: string; warnings: string[] }[])
+          .flatMap((r) => r.warnings.map((w) => `${r.filename}: ${w}`));
+        setUploadWarnings(warnings);
+        await refetchFiles();
+        router.refresh();
+      } else {
+        alert(data.error ?? 'Upload failed.');
+      }
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function runAnalysis() {
+    setAnalyzing(true);
+    setAnalysisSummary(null);
+    try {
+      const res = await fetch(`/api/tenders/${tenderId}/analyze`, { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        setAnalysisSummary(data.summary);
+        router.refresh();
+      } else {
+        alert(data.error ?? 'Analysis failed.');
+      }
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+  function toggleExpand(id: string) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  return (
+    <div className="space-y-6">
+      <p className="text-xs text-ink-faint">Upload &amp; Document Map — Phase 1</p>
+
+      <Card
+        padding="lg"
+        variant={dragOver ? 'pressed' : 'raised'}
+        className="text-center cursor-pointer border-2 border-dashed border-transparent"
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files);
+        }}
+        onClick={() => inputRef.current?.click()}
+      >
+        <input
+          ref={inputRef}
+          type="file"
+          multiple
+          accept=".zip,.pdf,.docx,.doc,.xlsx,.xls"
+          className="hidden"
+          onChange={(e) => e.target.files && uploadFiles(e.target.files)}
+        />
+        <p className="text-sm text-ink-soft">
+          {uploading ? 'Uploading and parsing…' : 'Drag & drop tender files here, or click to browse'}
+        </p>
+        <p className="text-xs text-ink-faint mt-1">ZIP, PDF, DOCX, XLSX — single files, volumes, or addenda</p>
+      </Card>
+
+      {uploadWarnings.length > 0 && (
+        <Card padding="md" className="border-l-4 border-status-conditional-fg">
+          <p className="text-xs font-semibold text-ink-soft mb-2">Parsing notes</p>
+          <ul className="text-xs text-ink-soft list-disc list-inside space-y-1">
+            {uploadWarnings.map((w, i) => (
+              <li key={i}>{w}</li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {missingVolumes.length > 0 && (
+        <Card padding="md">
+          <p className="text-xs font-semibold text-status-conditional-fg mb-1">Standard volumes not detected yet</p>
+          <p className="text-xs text-ink-soft">{missingVolumes.join(', ')} — upload the corresponding volume if this tender includes one, or disregard if genuinely not applicable.</p>
+        </Card>
+      )}
+
+      <div className="space-y-3">
+        <p className="text-sm font-semibold text-ink-soft uppercase tracking-wide text-xs">File inventory</p>
+        {files.length === 0 && <Card padding="lg" className="text-center text-ink-soft">No files uploaded yet.</Card>}
+        {files.map((f) => (
+          <Card key={f.id} padding="md">
+            <div className="flex items-center justify-between gap-3 cursor-pointer" onClick={() => toggleExpand(f.id)}>
+              <div>
+                <p className="text-sm text-ink font-medium">{f.filename}</p>
+                <p className="text-xs text-ink-faint">
+                  {f.sections.length} section(s)
+                  {f.isAddendum ? ` · Addendum${f.addendumSeq ? ` #${f.addendumSeq}` : ''}` : ''}
+                </p>
+              </div>
+              <Badge tone={PARSE_STATUS_TONE[f.parseStatus] ?? 'unknown'}>{f.parseStatus}</Badge>
+            </div>
+            {f.parseError && <p className="text-xs text-status-fail-fg mt-2">{f.parseError}</p>}
+            {expanded.has(f.id) && (
+              <div className="mt-3 pt-3 border-t border-black/5 space-y-1 max-h-64 overflow-y-auto">
+                {f.sections.map((s) => (
+                  <div key={s.sectionIndex} className="flex items-center justify-between text-xs text-ink-soft">
+                    <span>
+                      {s.pageNumber ? `Page ${s.pageNumber}` : `Section ${s.sectionIndex + 1}`}
+                      {s.heading ? ` — ${s.heading}` : ''}
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <span className="text-ink-faint">{s.charCount} chars</span>
+                      {s.needsOcrReview && <Badge tone="conditional">OCR REVIEW</Badge>}
+                      {s.ocrApplied && <Badge tone="pass">OCR APPLIED</Badge>}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        ))}
+      </div>
+
+      <Card padding="md" className="flex items-center justify-between">
+        <div>
+          <p className="text-sm text-ink font-medium">Run analysis</p>
+          <p className="text-xs text-ink-soft">
+            Extracts screening fields, detects eligibility criteria, risks and submission documents from everything
+            parsed above.
+          </p>
+        </div>
+        <Button variant="primary" onClick={runAnalysis} disabled={analyzing || files.length === 0}>
+          {analyzing ? 'Analyzing…' : 'Run analysis'}
+        </Button>
+      </Card>
+
+      {analysisSummary && (
+        <Card padding="md">
+          <p className="text-xs font-semibold text-ink-soft mb-2">Analysis complete</p>
+          <ul className="text-xs text-ink-soft grid grid-cols-2 md:grid-cols-3 gap-1">
+            <li>Sections scanned: {analysisSummary.chunksScanned}</li>
+            <li>Fields evaluated: {analysisSummary.fieldsEvaluated}</li>
+            <li>New criteria: {analysisSummary.newCriteria}</li>
+            <li>New risks: {analysisSummary.newRisks}</li>
+            <li>New documents: {analysisSummary.newDocuments}</li>
+          </ul>
+        </Card>
+      )}
+    </div>
+  );
+}

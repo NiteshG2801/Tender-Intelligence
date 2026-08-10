@@ -1,0 +1,288 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  BID_MANAGER
+  REVIEWER
+  VIEWER
+}
+
+enum TenderStatus {
+  SCREENING
+  CHECKLIST_IN_PROGRESS
+  ELIGIBLE
+  NOT_ELIGIBLE
+  SUBMITTED
+}
+
+enum ExtractedFieldStatus {
+  CONFIRMED
+  NEEDS_REVIEW
+  NOT_MENTIONED
+  CLARIFICATION_REQUIRED
+}
+
+enum CriterionStatus {
+  PASS
+  CONDITIONAL_PASS
+  FAIL
+  UNKNOWN
+  CLARIFICATION_REQUIRED
+}
+
+enum DocumentStatus {
+  COMPANY_INPUT_REQUIRED
+  IN_PROGRESS
+  READY
+  SUBMITTED
+}
+
+enum RiskLevel {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum ClarificationStatus {
+  DRAFT
+  SENT
+  ANSWERED
+}
+
+enum FileParseStatus {
+  PENDING
+  PARSING
+  PARSED
+  FAILED
+}
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  passwordHash String
+  name         String
+  role         Role
+  createdAt    DateTime   @default(now())
+  sessions     Session[]
+  auditLogs    AuditLog[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Tender {
+  id             String       @id @default(cuid())
+  number         String?
+  authority      String?
+  title          String
+  issueDate      String?
+  estimatedValue String?
+  status         TenderStatus @default(SCREENING)
+  readyToSubmit  Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  files               TenderFile[]
+  extractedFields     ExtractedField[]
+  eligibilityCriteria EligibilityCriterion[]
+  submissionDocuments SubmissionDocument[]
+  riskItems           RiskItem[]
+  clarifications      ClarificationQuestion[]
+  auditLogs           AuditLog[]
+  documentLinks       CompanyDocumentLink[]
+}
+
+model TenderFile {
+  id          String           @id @default(cuid())
+  tenderId    String
+  tender      Tender           @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  filename    String
+  storageKey  String
+  mimeType    String
+  volumeLabel String?
+  isAddendum  Boolean          @default(false)
+  addendumSeq Int?
+  uploadedAt  DateTime         @default(now())
+  parseStatus FileParseStatus  @default(PENDING)
+  parseError  String?
+
+  sections        FileSection[]
+  extractedFields ExtractedField[]
+  criteria        EligibilityCriterion[]
+  documents       SubmissionDocument[]
+  risks           RiskItem[]
+
+  @@index([tenderId])
+}
+
+model FileSection {
+  id             String     @id @default(cuid())
+  fileId         String
+  file           TenderFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  pageNumber     Int?
+  sectionIndex   Int
+  heading        String?
+  text           String
+  charCount      Int
+  needsOcrReview Boolean    @default(false)
+  ocrApplied     Boolean    @default(false)
+
+  @@index([fileId])
+}
+
+model ExtractedField {
+  id             String               @id @default(cuid())
+  tenderId       String
+  tender         Tender               @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  fieldKey       String
+  fieldLabel     String
+  value          String?
+  sourceFileId   String?
+  sourceFile     TenderFile?          @relation(fields: [sourceFileId], references: [id])
+  page           Int?
+  clause         String?
+  status         ExtractedFieldStatus
+  supersededById String?              @unique
+  supersededBy   ExtractedField?      @relation("Supersession", fields: [supersededById], references: [id])
+  supersedes     ExtractedField[]     @relation("Supersession")
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([tenderId, fieldKey])
+}
+
+model EligibilityCriterion {
+  id              String                  @id @default(cuid())
+  tenderId        String
+  tender          Tender                  @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  category        String
+  requirementText String
+  sourceFileId    String?
+  sourceFile      TenderFile?             @relation(fields: [sourceFileId], references: [id])
+  page            Int?
+  clause          String?
+  mandatory       Boolean                 @default(true)
+  evidenceFileId  String?
+  evidenceFile    CompanyDocumentLibrary? @relation(fields: [evidenceFileId], references: [id])
+  evidenceNote    String?
+  status          CriterionStatus         @default(UNKNOWN)
+  owner           String?
+  dueDate         DateTime?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  @@index([tenderId, category])
+}
+
+model SubmissionDocument {
+  id                  String                  @id @default(cuid())
+  tenderId            String
+  tender              Tender                  @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  name                String
+  formatSpec          String?
+  mandatory           Boolean                 @default(true)
+  sourceFileId        String?
+  sourceFile          TenderFile?             @relation(fields: [sourceFileId], references: [id])
+  page                Int?
+  clause              String?
+  mappedCompanyFileId String?
+  mappedCompanyFile   CompanyDocumentLibrary? @relation(fields: [mappedCompanyFileId], references: [id])
+  mappingConfirmed    Boolean                 @default(false)
+  status              DocumentStatus          @default(COMPANY_INPUT_REQUIRED)
+  owner               String?
+  dueDate             DateTime?
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+
+  @@index([tenderId, status])
+}
+
+model CompanyDocumentLibrary {
+  id         String    @id @default(cuid())
+  docType    String
+  label      String
+  storageKey String
+  filename   String
+  issueDate  DateTime?
+  expiryDate DateTime?
+  createdAt  DateTime  @default(now())
+
+  criteriaEvidence EligibilityCriterion[]
+  mappedDocuments  SubmissionDocument[]
+  tenderLinks      CompanyDocumentLink[]
+}
+
+model CompanyDocumentLink {
+  id         String                 @id @default(cuid())
+  tenderId   String
+  tender     Tender                 @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  documentId String
+  document   CompanyDocumentLibrary @relation(fields: [documentId], references: [id])
+  linkedAt   DateTime               @default(now())
+
+  @@unique([tenderId, documentId])
+}
+
+model RiskItem {
+  id           String    @id @default(cuid())
+  tenderId     String
+  tender       Tender    @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  description  String
+  sourceFileId String?
+  sourceFile   TenderFile? @relation(fields: [sourceFileId], references: [id])
+  page         Int?
+  clause       String?
+  riskLevel    RiskLevel
+  mitigation   String?
+  owner        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([tenderId, riskLevel])
+}
+
+model ClarificationQuestion {
+  id           String               @id @default(cuid())
+  tenderId     String
+  tender       Tender               @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  questionText String
+  clauseRef    String?
+  status       ClarificationStatus  @default(DRAFT)
+  answer       String?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  @@index([tenderId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id])
+  tenderId   String?
+  tender     Tender?  @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  entityType String
+  entityId   String
+  fieldName  String
+  oldValue   String?
+  newValue   String?
+  at         DateTime @default(now())
+
+  @@index([tenderId])
+  @@index([entityType, entityId])
+}
