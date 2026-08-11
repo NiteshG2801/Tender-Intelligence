@@ -1,11 +1,12 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { detectMissingVolumes } from '@/lib/parsing/volumeCheck';
+import { checkStandardVolumes } from '@/lib/parsing/volumeCheck';
 
 interface SectionRow {
   sectionIndex: number;
@@ -35,6 +36,8 @@ const PARSE_STATUS_TONE: Record<string, 'pass' | 'conditional' | 'fail' | 'unkno
   FAILED: 'fail'
 };
 
+const FILLABLE_MIME_TYPES = new Set(['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/pdf']);
+
 export function UploadClient({
   tenderId,
   initialFiles,
@@ -54,13 +57,32 @@ export function UploadClient({
   const [analysisSummary, setAnalysisSummary] = useState<Record<string, number> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const missingVolumes = useMemo(() => detectMissingVolumes(files), [files]);
+  const volumeStatus = useMemo(() => checkStandardVolumes(files), [files]);
+
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   async function refetchFiles() {
     const res = await fetch(`/api/tenders/${tenderId}/files`);
     if (res.ok) {
       const data = await res.json();
       setFiles(data.files);
+    }
+  }
+
+  async function deleteFile(file: FileRow) {
+    if (!window.confirm(`Remove "${file.filename}" from this tender? This can't be undone from here.`)) return;
+    setDeletingId(file.id);
+    try {
+      const res = await fetch(`/api/tenders/${tenderId}/files/${file.id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (res.ok) {
+        setFiles((prev) => prev.filter((f) => f.id !== file.id));
+        router.refresh();
+      } else {
+        alert(data.error ?? 'Failed to remove file.');
+      }
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -168,10 +190,34 @@ export function UploadClient({
         </Card>
       )}
 
-      {missingVolumes.length > 0 && (
+      {files.length > 0 && (
         <Card padding="md">
-          <p className="text-xs font-semibold text-status-conditional-fg mb-1">Standard volumes not detected yet</p>
-          <p className="text-xs text-ink-soft">{missingVolumes.join(', ')} — upload the corresponding volume if this tender includes one, or disregard if genuinely not applicable.</p>
+          <p className="text-xs font-semibold text-ink-soft uppercase tracking-wide mb-3">Standard tender volumes</p>
+          <div className="space-y-2">
+            {volumeStatus.map((v) => (
+              <div key={v.label} className="flex items-center justify-between gap-3 text-xs">
+                <span className="text-ink-soft">{v.label}</span>
+                {v.detected ? (
+                  <span className="flex items-center gap-2">
+                    <Badge tone="pass">DETECTED</Badge>
+                    {v.evidence && (
+                      <span className="text-ink-faint">
+                        {v.evidence.filename}
+                        {v.evidence.pageNumber ? `, p.${v.evidence.pageNumber}` : ''}
+                        {v.evidence.heading ? ` — ${v.evidence.heading}` : ''}
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  <Badge tone="unknown">NOT DETECTED</Badge>
+                )}
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-ink-faint mt-3">
+            Based on filenames and extracted text — upload the corresponding volume if this tender includes one and
+            it isn't showing as detected, or disregard if genuinely not applicable to this tender.
+          </p>
         </Card>
       )}
 
@@ -188,8 +234,15 @@ export function UploadClient({
                   {f.isAddendum ? ` · Addendum${f.addendumSeq ? ` #${f.addendumSeq}` : ''}` : ''}
                 </p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-3 shrink-0">
                 <Badge tone={PARSE_STATUS_TONE[f.parseStatus] ?? 'unknown'}>{f.parseStatus}</Badge>
+                <Link
+                  href={`/tenders/${tenderId}/files/${f.id}/view`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-xs text-accent-600 hover:underline"
+                >
+                  View
+                </Link>
                 <a
                   href={`/api/tenders/${tenderId}/files/${f.id}/download`}
                   onClick={(e) => e.stopPropagation()}
@@ -197,6 +250,28 @@ export function UploadClient({
                 >
                   Download
                 </a>
+                {canEdit && FILLABLE_MIME_TYPES.has(f.mimeType) && (
+                  <Link
+                    href={`/tenders/${tenderId}/files/${f.id}/fill`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-xs text-accent-600 hover:underline"
+                  >
+                    Fill in
+                  </Link>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteFile(f);
+                    }}
+                    disabled={deletingId === f.id}
+                    className="text-xs text-status-fail-fg hover:underline disabled:opacity-50"
+                  >
+                    {deletingId === f.id ? 'Removing…' : 'Remove'}
+                  </button>
+                )}
               </div>
             </div>
             {f.parseError && <p className="text-xs text-status-fail-fg mt-2">{f.parseError}</p>}
@@ -243,7 +318,6 @@ export function UploadClient({
             <li>Sections scanned: {analysisSummary.chunksScanned}</li>
             <li>Fields evaluated: {analysisSummary.fieldsEvaluated}</li>
             <li>New criteria: {analysisSummary.newCriteria}</li>
-            <li>New risks: {analysisSummary.newRisks}</li>
             <li>New documents: {analysisSummary.newDocuments}</li>
           </ul>
         </Card>

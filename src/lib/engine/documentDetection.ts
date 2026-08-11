@@ -1,4 +1,4 @@
-import { classifyMandatory, extractExcerpt, normalizeValue } from './textUtils';
+import { classifyMandatory, extractExcerpt, getLineNumber, normalizeValue } from './textUtils';
 import type { CorpusChunk, DocumentResult } from './types';
 
 // Matches things like "Form A-1", "Annexure IV", "Schedule 3", "Proforma B".
@@ -43,7 +43,8 @@ export function detectSubmissionDocuments(corpus: CorpusChunk[]): DocumentResult
         mandatory: classifyMandatory(excerpt),
         sourceFileId: chunk.fileId,
         page: chunk.page,
-        clause: chunk.heading
+        clause: chunk.heading,
+        line: getLineNumber(chunk.text, match.index)
       });
     }
   }

@@ -1,6 +1,5 @@
 import { extractFields } from './extractFields';
 import { detectEligibilityCriteria } from './requirementDetection';
-import { detectRisks } from './riskDetection';
 import { detectSubmissionDocuments } from './documentDetection';
 import type { AnalysisEngine } from './types';
 
@@ -14,6 +13,5 @@ import type { AnalysisEngine } from './types';
 export const localRuleEngine: AnalysisEngine = {
   extractFields,
   detectEligibilityCriteria,
-  detectRisks,
   detectSubmissionDocuments
 };

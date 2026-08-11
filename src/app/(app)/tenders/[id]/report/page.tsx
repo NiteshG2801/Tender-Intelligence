@@ -8,8 +8,7 @@ export default async function ReportPage({ params }: { params: { id: string } })
     where: { id: params.id },
     include: {
       eligibilityCriteria: true,
-      submissionDocuments: true,
-      riskItems: true
+      submissionDocuments: true
     }
   });
   if (!tender) notFound();
@@ -19,11 +18,6 @@ export default async function ReportPage({ params }: { params: { id: string } })
   const mandatoryDocs = tender.submissionDocuments.filter((d) => d.mandatory);
   const openMandatoryCriteria = mandatoryCriteria.filter((c) => c.status !== 'PASS');
   const openMandatoryDocs = mandatoryDocs.filter((d) => d.status !== 'READY' && d.status !== 'SUBMITTED');
-
-  const riskCounts = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((level) => ({
-    level,
-    count: tender.riskItems.filter((r) => r.riskLevel === level).length
-  }));
 
   return (
     <div className="max-w-5xl mx-auto px-6 space-y-6">
@@ -36,7 +30,6 @@ export default async function ReportPage({ params }: { params: { id: string } })
         mandatoryCriteriaOpen={openMandatoryCriteria.length}
         mandatoryDocsTotal={mandatoryDocs.length}
         mandatoryDocsOpen={openMandatoryDocs.length}
-        riskCounts={riskCounts}
       />
     </div>
   );

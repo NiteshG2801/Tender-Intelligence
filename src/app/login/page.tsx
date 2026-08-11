@@ -67,10 +67,6 @@ function LoginForm() {
             {loading ? 'Signing in…' : 'Sign in'}
           </Button>
         </form>
-        <div className="mt-6 pt-4 border-t border-black/5 text-xs text-ink-faint space-y-1">
-          <p className="font-semibold text-ink-soft">Demo accounts (seeded):</p>
-          <p>admin@demo.test / admin123 — Bid Manager, Reviewer, Viewer follow the same pattern</p>
-        </div>
       </Card>
     </main>
   );

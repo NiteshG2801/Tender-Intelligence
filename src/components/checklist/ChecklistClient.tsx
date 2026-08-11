@@ -1,12 +1,15 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
 import { Input, Label, Textarea } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Badge, StatusBadge } from '@/components/ui/Badge';
 import { computeEligibilityVerdict, type VerdictResult } from '@/lib/verdict';
+import { InlineUploadForm } from '@/components/library/InlineUploadForm';
 
 export interface CriterionRow {
   id: string;
@@ -14,6 +17,9 @@ export interface CriterionRow {
   requirementText: string;
   clause: string | null;
   page: number | null;
+  line: number | null;
+  sourceFileId: string | null;
+  sourceFilename: string | null;
   mandatory: boolean;
   status: string;
   owner: string | null;
@@ -44,9 +50,13 @@ export function ChecklistClient({
 }) {
   const router = useRouter();
   const [criteria, setCriteria] = useState(initialCriteria);
+  const [libraryDocsList, setLibraryDocsList] = useState(libraryDocs);
   const [mandatoryFilter, setMandatoryFilter] = useState<'all' | 'mandatory' | 'desirable'>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [showAllReasons, setShowAllReasons] = useState(false);
+  const [search, setSearch] = useState('');
+  const [addingEvidenceFor, setAddingEvidenceFor] = useState<string | null>(null);
 
   const verdict: VerdictResult = useMemo(
     () =>
@@ -60,6 +70,9 @@ export function ChecklistClient({
     if (mandatoryFilter === 'mandatory' && !c.mandatory) return false;
     if (mandatoryFilter === 'desirable' && c.mandatory) return false;
     if (statusFilter !== 'all' && c.status !== statusFilter) return false;
+    if (search.trim() && !c.requirementText.toLowerCase().includes(search.trim().toLowerCase()) && !c.category.toLowerCase().includes(search.trim().toLowerCase())) {
+      return false;
+    }
     return true;
   });
 
@@ -86,7 +99,7 @@ export function ChecklistClient({
                   ...patch,
                   evidenceFileLabel:
                     'evidenceFileId' in patch
-                      ? libraryDocs.find((d) => d.id === patch.evidenceFileId)?.label ?? null
+                      ? libraryDocsList.find((d) => d.id === patch.evidenceFileId)?.label ?? null
                       : c.evidenceFileLabel
                 }
               : c
@@ -121,10 +134,16 @@ export function ChecklistClient({
         </div>
         {verdict.verdict !== 'ELIGIBLE' && verdict.reasons.length > 0 && (
           <ul className="list-disc list-inside text-sm text-ink-soft space-y-1">
-            {verdict.reasons.slice(0, 8).map((r, i) => (
+            {(showAllReasons ? verdict.reasons : verdict.reasons.slice(0, 8)).map((r, i) => (
               <li key={i}>{r}</li>
             ))}
-            {verdict.reasons.length > 8 && <li>…and {verdict.reasons.length - 8} more.</li>}
+            {!showAllReasons && verdict.reasons.length > 8 && (
+              <li>
+                <button type="button" className="text-accent-600 hover:underline" onClick={() => setShowAllReasons(true)}>
+                  …and {verdict.reasons.length - 8} more
+                </button>
+              </li>
+            )}
           </ul>
         )}
         <p className="text-xs text-ink-faint mt-3">
@@ -133,6 +152,10 @@ export function ChecklistClient({
       </Card>
 
       <div className="flex flex-wrap gap-3 items-end">
+        <div>
+          <Label>Search</Label>
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search requirement or category…" className="w-64" />
+        </div>
         <div>
           <Label>Mandatory filter</Label>
           <Select value={mandatoryFilter} onChange={(e) => setMandatoryFilter(e.target.value as typeof mandatoryFilter)}>
@@ -182,8 +205,18 @@ export function ChecklistClient({
                 </div>
               </div>
               <p className="text-xs text-ink-faint mb-4">
-                Source: {c.clause ?? 'Not sectioned'}
+                Source: {c.sourceFilename ?? c.clause ?? 'Not sectioned'}
                 {c.page ? `, p.${c.page}` : ''}
+                {c.line ? `, line ${c.line}` : ''}
+                {c.sourceFileId && (
+                  <>
+                    {' '}
+                    ·{' '}
+                    <Link href={`/tenders/${tenderId}/files/${c.sourceFileId}/view`} className="text-accent-600 hover:underline">
+                      View source
+                    </Link>
+                  </>
+                )}
               </p>
 
               {canEdit && (
@@ -200,17 +233,39 @@ export function ChecklistClient({
                   </div>
                   <div>
                     <Label>Evidence (company library)</Label>
-                    <Select
-                      value={c.evidenceFileId ?? ''}
-                      onChange={(e) => saveCriterion(c.id, { evidenceFileId: e.target.value || null })}
-                    >
-                      <option value="">— none —</option>
-                      {libraryDocs.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.label} ({d.docType})
-                        </option>
-                      ))}
-                    </Select>
+                    <div className="flex gap-2">
+                      <Select
+                        className="flex-1"
+                        value={c.evidenceFileId ?? ''}
+                        onChange={(e) => saveCriterion(c.id, { evidenceFileId: e.target.value || null })}
+                      >
+                        <option value="">— none —</option>
+                        {libraryDocsList.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.label} ({d.docType})
+                          </option>
+                        ))}
+                      </Select>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setAddingEvidenceFor(addingEvidenceFor === c.id ? null : c.id)}
+                      >
+                        Add document
+                      </Button>
+                    </div>
+                    {addingEvidenceFor === c.id && (
+                      <div className="mt-2">
+                        <InlineUploadForm
+                          onCancel={() => setAddingEvidenceFor(null)}
+                          onUploaded={(doc) => {
+                            setLibraryDocsList((prev) => [doc, ...prev]);
+                            setAddingEvidenceFor(null);
+                            saveCriterion(c.id, { evidenceFileId: doc.id });
+                          }}
+                        />
+                      </div>
+                    )}
                   </div>
                   <div>
                     <Label>Owner</Label>

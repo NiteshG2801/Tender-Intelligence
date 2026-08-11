@@ -1,13 +1,15 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Input, Label } from '@/components/ui/Input';
+import { Label } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { Badge, DocumentStatusBadge } from '@/components/ui/Badge';
+import { Badge } from '@/components/ui/Badge';
 import { ProgressBar } from '@/components/ui/ProgressBar';
+import { InlineUploadForm } from '@/components/library/InlineUploadForm';
 
 interface DocRow {
   id: string;
@@ -15,10 +17,10 @@ interface DocRow {
   formatSpec: string | null;
   mandatory: boolean;
   status: string;
-  owner: string | null;
-  dueDate: string | null;
   clause: string | null;
   page: number | null;
+  line: number | null;
+  sourceFileId: string | null;
   sourceFilename: string | null;
   mappedCompanyFileId: string | null;
   mappedCompanyFileLabel: string | null;
@@ -31,7 +33,14 @@ interface LibraryDoc {
   docType: string;
 }
 
-const STATUS_OPTIONS = ['COMPANY_INPUT_REQUIRED', 'IN_PROGRESS', 'READY', 'SUBMITTED'];
+// The tracker only ever shows HAVE / DO NOT HAVE (Phase 2, Feature 12A) --
+// READY and SUBMITTED both read as "have it", everything else as "don't".
+// The underlying 4-state DocumentStatus enum is left alone at the data layer
+// (the Report/Excel export and audit log still use it) so this is purely a
+// simplification of what this section's UI exposes.
+function hasDocument(status: string): boolean {
+  return status === 'READY' || status === 'SUBMITTED';
+}
 
 export function DocumentsClient({
   tenderId,
@@ -48,11 +57,13 @@ export function DocumentsClient({
 }) {
   const router = useRouter();
   const [documents, setDocuments] = useState(initialDocs);
+  const [libraryDocsList, setLibraryDocsList] = useState(libraryDocs);
   const [mandatoryFilter, setMandatoryFilter] = useState<'all' | 'mandatory' | 'desirable'>('all');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'have' | 'missing'>('all');
+  const [addingEvidenceFor, setAddingEvidenceFor] = useState<string | null>(null);
 
   const mandatoryDocs = documents.filter((d) => d.mandatory);
-  const doneCount = mandatoryDocs.filter((d) => d.status === 'READY' || d.status === 'SUBMITTED').length;
+  const doneCount = mandatoryDocs.filter((d) => hasDocument(d.status)).length;
   const progressPct = mandatoryDocs.length ? (doneCount / mandatoryDocs.length) * 100 : 0;
 
   const filtered = useMemo(
@@ -60,7 +71,8 @@ export function DocumentsClient({
       documents.filter((d) => {
         if (mandatoryFilter === 'mandatory' && !d.mandatory) return false;
         if (mandatoryFilter === 'desirable' && d.mandatory) return false;
-        if (statusFilter !== 'all' && d.status !== statusFilter) return false;
+        if (statusFilter === 'have' && !hasDocument(d.status)) return false;
+        if (statusFilter === 'missing' && hasDocument(d.status)) return false;
         return true;
       }),
     [documents, mandatoryFilter, statusFilter]
@@ -82,7 +94,7 @@ export function DocumentsClient({
                 ...patch,
                 mappedCompanyFileLabel:
                   'mappedCompanyFileId' in patch
-                    ? libraryDocs.find((l) => l.id === patch.mappedCompanyFileId)?.label ?? null
+                    ? libraryDocsList.find((l) => l.id === patch.mappedCompanyFileId)?.label ?? null
                     : d.mappedCompanyFileLabel,
                 mappingConfirmed: data.document.mappingConfirmed
               }
@@ -105,7 +117,7 @@ export function DocumentsClient({
       <Card padding="md">
         <div className="flex items-center justify-between mb-2">
           <span className="text-sm text-ink-soft">
-            {doneCount} / {mandatoryDocs.length} mandatory documents ready or submitted
+            {doneCount} / {mandatoryDocs.length} mandatory documents on hand
           </span>
           <Badge tone={readyToSubmit ? 'pass' : 'unknown'}>{readyToSubmit ? 'READY TO SUBMIT' : 'NOT YET READY'}</Badge>
         </div>
@@ -129,13 +141,10 @@ export function DocumentsClient({
         </div>
         <div>
           <Label>Status filter</Label>
-          <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}>
             <option value="all">All</option>
-            {STATUS_OPTIONS.map((s) => (
-              <option key={s} value={s}>
-                {s.replace(/_/g, ' ')}
-              </option>
-            ))}
+            <option value="have">Have</option>
+            <option value="missing">Do not have</option>
           </Select>
         </div>
         <div className="text-sm text-ink-faint pb-2.5">
@@ -149,88 +158,135 @@ export function DocumentsClient({
         </Card>
       )}
 
-      {filtered.map((d) => (
-        <Card key={d.id} padding="md">
-          <div className="flex items-start justify-between gap-4 mb-1">
-            <p className="text-sm font-semibold text-ink">{d.name}</p>
-            <div className="flex items-center gap-2 shrink-0">
-              {d.mandatory ? (
-                <span className="inline-flex items-center rounded-full bg-ink px-3 py-1 text-xs font-semibold tracking-wide text-white">
-                  MANDATORY
-                </span>
-              ) : (
-                <Badge tone="neutral">DESIRABLE</Badge>
-              )}
-              <DocumentStatusBadge status={d.status} />
+      {filtered.map((d) => {
+        const have = hasDocument(d.status);
+        return (
+          <Card key={d.id} padding="md">
+            <div className="flex items-start justify-between gap-4 mb-1">
+              <p className="text-sm font-semibold text-ink">{d.name}</p>
+              <div className="flex items-center gap-2 shrink-0">
+                {d.mandatory ? (
+                  <span className="inline-flex items-center rounded-full bg-ink px-3 py-1 text-xs font-semibold tracking-wide text-white">
+                    MANDATORY
+                  </span>
+                ) : (
+                  <Badge tone="neutral">DESIRABLE</Badge>
+                )}
+                <Badge tone={have ? 'pass' : 'unknown'}>{have ? 'HAVE' : 'DO NOT HAVE'}</Badge>
+              </div>
             </div>
-          </div>
-          {d.formatSpec && <p className="text-xs text-ink-soft mb-1">Format: {d.formatSpec}</p>}
-          <p className="text-xs text-ink-faint mb-4">
-            Source: {d.sourceFilename ?? d.clause ?? 'Not sectioned'}
-            {d.page ? `, p.${d.page}` : ''}
-          </p>
+            {d.formatSpec && <p className="text-xs text-ink-soft mb-1">Format: {d.formatSpec}</p>}
+            <p className="text-xs text-ink-faint mb-4">
+              Source: {d.sourceFilename ?? d.clause ?? 'Not sectioned'}
+              {d.page ? `, p.${d.page}` : ''}
+              {d.line ? `, line ${d.line}` : ''}
+              {d.sourceFileId && (
+                <>
+                  {' '}
+                  ·{' '}
+                  <Link href={`/tenders/${tenderId}/files/${d.sourceFileId}/view`} className="text-accent-600 hover:underline">
+                    View source
+                  </Link>
+                </>
+              )}
+            </p>
 
-          {canEdit ? (
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              <div>
-                <Label>Status</Label>
-                <Select value={d.status} onChange={(e) => patchDoc(d.id, { status: e.target.value })}>
-                  {STATUS_OPTIONS.map((s) => (
-                    <option key={s} value={s}>
-                      {s.replace(/_/g, ' ')}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <Label>Owner</Label>
-                <Input
-                  defaultValue={d.owner ?? ''}
-                  onBlur={(e) => e.target.value !== (d.owner ?? '') && patchDoc(d.id, { owner: e.target.value || null })}
-                />
-              </div>
-              <div>
-                <Label>Due date</Label>
-                <Input
-                  type="date"
-                  defaultValue={d.dueDate ? d.dueDate.slice(0, 10) : ''}
-                  onBlur={(e) => patchDoc(d.id, { dueDate: e.target.value || null })}
-                />
-              </div>
-              <div>
-                <Label>Company file mapping</Label>
-                <Select
-                  value={d.mappedCompanyFileId ?? ''}
-                  onChange={(e) => patchDoc(d.id, { mappedCompanyFileId: e.target.value || null })}
-                >
-                  <option value="">— none —</option>
-                  {libraryDocs.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.label} ({l.docType})
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              {d.mappedCompanyFileId && (
-                <div className="md:col-span-4 flex items-center gap-3">
-                  {d.mappingConfirmed ? (
-                    <Badge tone="pass">Mapping confirmed — matches this tender's requirement</Badge>
-                  ) : (
-                    <>
-                      <Badge tone="conditional">Mapping not yet confirmed against this tender's specific requirement</Badge>
-                      <Button size="sm" variant="secondary" onClick={() => patchDoc(d.id, { mappingConfirmed: true })}>
-                        Confirm mapping
-                      </Button>
-                    </>
-                  )}
+            {canEdit ? (
+              <div className="space-y-3">
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant={have ? 'primary' : 'secondary'}
+                    onClick={() => patchDoc(d.id, { status: 'READY' })}
+                  >
+                    Have it
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={!have ? 'primary' : 'secondary'}
+                    onClick={() => patchDoc(d.id, { status: 'COMPANY_INPUT_REQUIRED' })}
+                  >
+                    Don't have it
+                  </Button>
                 </div>
-              )}
-            </div>
-          ) : (
-            d.mappedCompanyFileLabel && <p className="text-xs text-ink-soft">Mapped: {d.mappedCompanyFileLabel}</p>
-          )}
-        </Card>
-      ))}
+
+                {have ? (
+                  <div>
+                    <Label>Company file mapping</Label>
+                    <div className="flex gap-2">
+                      <Select
+                        className="flex-1"
+                        value={d.mappedCompanyFileId ?? ''}
+                        onChange={(e) => patchDoc(d.id, { mappedCompanyFileId: e.target.value || null })}
+                      >
+                        <option value="">— none —</option>
+                        {libraryDocsList.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.label} ({l.docType})
+                          </option>
+                        ))}
+                      </Select>
+                      {d.mappedCompanyFileId && (
+                        <Link href={`/library/${d.mappedCompanyFileId}/view`}>
+                          <Button size="sm" variant="secondary">
+                            View
+                          </Button>
+                        </Link>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setAddingEvidenceFor(addingEvidenceFor === d.id ? null : d.id)}
+                      >
+                        Add document
+                      </Button>
+                    </div>
+                    {addingEvidenceFor === d.id && (
+                      <div className="mt-2">
+                        <InlineUploadForm
+                          onCancel={() => setAddingEvidenceFor(null)}
+                          onUploaded={(doc) => {
+                            setLibraryDocsList((prev) => [doc, ...prev]);
+                            setAddingEvidenceFor(null);
+                            patchDoc(d.id, { mappedCompanyFileId: doc.id });
+                          }}
+                        />
+                      </div>
+                    )}
+                    {d.mappedCompanyFileId && (
+                      <div className="flex items-center gap-3 mt-2">
+                        {d.mappingConfirmed ? (
+                          <Badge tone="pass">Mapping confirmed — matches this tender's requirement</Badge>
+                        ) : (
+                          <>
+                            <Badge tone="conditional">Mapping not yet confirmed against this tender's specific requirement</Badge>
+                            <Button size="sm" variant="secondary" onClick={() => patchDoc(d.id, { mappingConfirmed: true })}>
+                              Confirm mapping
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-status-fail-fg">Required document not yet available for this tender.</p>
+                )}
+              </div>
+            ) : have ? (
+              <div className="flex items-center gap-2">
+                {d.mappedCompanyFileLabel && <p className="text-xs text-ink-soft">Mapped: {d.mappedCompanyFileLabel}</p>}
+                {d.mappedCompanyFileId && (
+                  <Link href={`/library/${d.mappedCompanyFileId}/view`} className="text-xs text-accent-600 hover:underline">
+                    View
+                  </Link>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-status-fail-fg">Required document not yet available for this tender.</p>
+            )}
+          </Card>
+        );
+      })}
     </div>
   );
 }

@@ -13,7 +13,7 @@ export function TenderTabs({ tenderId }: { tenderId: string }) {
     { label: 'Checklist', href: `${base}/checklist` },
     { label: 'Technical Review', href: `${base}/technical-review` },
     { label: 'Documents', href: `${base}/documents` },
-    { label: 'Risks & Clarifications', href: `${base}/risks` },
+    { label: 'AI Assistant', href: `${base}/assistant` },
     { label: 'Report', href: `${base}/report` }
   ];
 

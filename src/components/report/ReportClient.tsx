@@ -3,11 +3,6 @@
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 
-interface RiskCount {
-  level: string;
-  count: number;
-}
-
 const VERDICT_TONE: Record<string, 'pass' | 'fail' | 'conditional'> = {
   ELIGIBLE: 'pass',
   NOT_ELIGIBLE: 'fail',
@@ -19,8 +14,7 @@ const SHEETS = [
   { name: '2. Bid/No-Bid Recommendation', description: 'The verdict below, with every open mandatory item listed as a reason — never a bare yes/no.' },
   { name: '3. Eligibility Matrix', description: 'Every criterion, its clause/page citation, evidence on file, and status.' },
   { name: '4. Screening Fields', description: 'Auto-extracted Phase 2 fields with source citations, or "Not mentioned in document".' },
-  { name: '5. Risk Register', description: 'Every flagged risk with level, source clause, and mitigation notes.' },
-  { name: '6. Document Index', description: 'Every submission document, its required format, mapping and status.' }
+  { name: '5. Document Index', description: 'Every submission document, its required format, mapping and status.' }
 ];
 
 export function ReportClient({
@@ -30,8 +24,7 @@ export function ReportClient({
   mandatoryCriteriaTotal,
   mandatoryCriteriaOpen,
   mandatoryDocsTotal,
-  mandatoryDocsOpen,
-  riskCounts
+  mandatoryDocsOpen
 }: {
   tenderId: string;
   verdict: string;
@@ -40,7 +33,6 @@ export function ReportClient({
   mandatoryCriteriaOpen: number;
   mandatoryDocsTotal: number;
   mandatoryDocsOpen: number;
-  riskCounts: RiskCount[];
 }) {
   return (
     <div className="space-y-6">
@@ -60,12 +52,6 @@ export function ReportClient({
             <p className="text-ink-faint">Mandatory documents</p>
             <p className="text-sm text-ink font-medium">{mandatoryDocsTotal - mandatoryDocsOpen} / {mandatoryDocsTotal} ready</p>
           </div>
-          {riskCounts.map((r) => (
-            <div key={r.level}>
-              <p className="text-ink-faint">{r.level} risks</p>
-              <p className="text-sm text-ink font-medium">{r.count}</p>
-            </div>
-          ))}
         </div>
       </Card>
 
@@ -79,7 +65,7 @@ export function ReportClient({
         ))}
         {(mandatoryCriteriaOpen > 0 || mandatoryDocsOpen > 0) && (
           <Card padding="md">
-            <p className="text-sm font-medium text-ink">7. Outstanding Items</p>
+            <p className="text-sm font-medium text-ink">6. Outstanding Items</p>
             <p className="text-xs text-ink-soft">
               Included automatically because {mandatoryCriteriaOpen + mandatoryDocsOpen} mandatory item(s) are still open — this sheet
               explicitly lists what remains, since this report is not a "ready to submit" clearance until every mandatory item is

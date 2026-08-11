@@ -18,11 +18,12 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string;
   }
 
   const buffer = await getObjectBuffer(file.storageKey);
+  const disposition = _req.nextUrl.searchParams.get('mode') === 'inline' ? 'inline' : 'attachment';
 
   return new NextResponse(buffer, {
     headers: {
       'Content-Type': file.mimeType,
-      'Content-Disposition': `attachment; filename="${file.filename.replace(/[^a-zA-Z0-9._-]/g, '_')}"`
+      'Content-Disposition': `${disposition}; filename="${file.filename.replace(/[^a-zA-Z0-9._-]/g, '_')}"`
     }
   });
 }

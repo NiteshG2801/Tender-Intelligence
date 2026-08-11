@@ -3,7 +3,7 @@ import { db } from '@/lib/db';
 import { requireRoleOrResponse } from '@/lib/auth/session';
 import { recordAudit } from '@/lib/audit';
 import { buildCorpus, analysisEngine } from '@/lib/engine';
-import { persistCriteria, persistDocuments, persistExtractedFields, persistRisks } from '@/lib/engine/persist';
+import { persistCriteria, persistDocuments, persistExtractedFields } from '@/lib/engine/persist';
 import { syncTenderStatusFromVerdict } from '@/lib/tenderStatus';
 import { backfillTenderMetadata } from '@/lib/tenderMetadata';
 
@@ -29,13 +29,11 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
 
   const fields = analysisEngine.extractFields(corpus);
   const criteria = analysisEngine.detectEligibilityCriteria(corpus);
-  const risks = analysisEngine.detectRisks(corpus);
   const documents = analysisEngine.detectSubmissionDocuments(corpus);
 
-  const [, newCriteria, newRisks, newDocuments] = await Promise.all([
+  const [, newCriteria, newDocuments] = await Promise.all([
     persistExtractedFields(tender.id, fields),
     persistCriteria(tender.id, criteria),
-    persistRisks(tender.id, risks),
     persistDocuments(tender.id, documents)
   ]);
 
@@ -55,7 +53,7 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
     entityType: 'Tender',
     entityId: tender.id,
     fieldName: 'analyze',
-    newValue: `fields=${fields.length}, newCriteria=${newCriteria}, newRisks=${newRisks}, newDocuments=${newDocuments}`
+    newValue: `fields=${fields.length}, newCriteria=${newCriteria}, newDocuments=${newDocuments}`
   });
 
   return NextResponse.json({
@@ -64,8 +62,6 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
       fieldsEvaluated: fields.length,
       criteriaFound: criteria.length,
       newCriteria,
-      risksFound: risks.length,
-      newRisks,
       documentsFound: documents.length,
       newDocuments
     }

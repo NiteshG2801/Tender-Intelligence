@@ -1,6 +1,11 @@
+import type { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import { normalizeValue } from './textUtils';
-import type { CriterionResult, DocumentResult, FieldExtractionResult, RiskResult } from './types';
+import type { CriterionResult, DocumentResult, FieldExtractionResult } from './types';
+
+function toJsonInput(conflicts: FieldExtractionResult['conflicts']): Prisma.InputJsonValue | undefined {
+  return conflicts as unknown as Prisma.InputJsonValue | undefined;
+}
 
 /**
  * All persist* functions are safe to call repeatedly (e.g. after a new
@@ -31,6 +36,8 @@ export async function persistExtractedFields(tenderId: string, results: FieldExt
           sourceFileId: r.sourceFileId,
           page: r.page,
           clause: r.clause,
+          line: r.line,
+          conflicts: toJsonInput(r.conflicts),
           status: r.status
         }
       });
@@ -55,6 +62,8 @@ export async function persistExtractedFields(tenderId: string, results: FieldExt
         sourceFileId: r.sourceFileId,
         page: r.page,
         clause: r.clause,
+        line: r.line,
+        conflicts: toJsonInput(r.conflicts),
         status: r.status
       }
     });
@@ -79,32 +88,9 @@ export async function persistCriteria(tenderId: string, results: CriterionResult
         sourceFileId: r.sourceFileId,
         page: r.page,
         clause: r.clause,
+        line: r.line,
         mandatory: r.mandatory,
         status: 'UNKNOWN'
-      }
-    });
-    created++;
-  }
-  return created;
-}
-
-export async function persistRisks(tenderId: string, results: RiskResult[]): Promise<number> {
-  const existing = await db.riskItem.findMany({ where: { tenderId } });
-  const existingKeys = new Set(existing.map((e) => normalizeValue(e.description)));
-
-  let created = 0;
-  for (const r of results) {
-    const key = normalizeValue(r.description);
-    if (existingKeys.has(key)) continue;
-    existingKeys.add(key);
-    await db.riskItem.create({
-      data: {
-        tenderId,
-        description: r.description,
-        sourceFileId: r.sourceFileId,
-        page: r.page,
-        clause: r.clause,
-        riskLevel: r.riskLevel
       }
     });
     created++;
@@ -130,6 +116,7 @@ export async function persistDocuments(tenderId: string, results: DocumentResult
         sourceFileId: r.sourceFileId,
         page: r.page,
         clause: r.clause,
+        line: r.line,
         status: 'COMPANY_INPUT_REQUIRED'
       }
     });

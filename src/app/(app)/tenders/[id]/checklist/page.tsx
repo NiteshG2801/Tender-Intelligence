@@ -11,7 +11,7 @@ export default async function ChecklistPage({ params }: { params: { id: string }
     where: { id: params.id },
     include: {
       eligibilityCriteria: {
-        include: { evidenceFile: true },
+        include: { evidenceFile: true, sourceFile: true },
         orderBy: [{ mandatory: 'desc' }, { category: 'asc' }]
       }
     }
@@ -29,6 +29,9 @@ export default async function ChecklistPage({ params }: { params: { id: string }
         requirementText: c.requirementText,
         clause: c.clause,
         page: c.page,
+        line: c.line,
+        sourceFileId: c.sourceFile?.id ?? null,
+        sourceFilename: c.sourceFile?.filename ?? null,
         mandatory: c.mandatory,
         status: c.status,
         owner: c.owner,

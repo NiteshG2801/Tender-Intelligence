@@ -6,13 +6,6 @@ import { FIELD_PATTERNS } from '@/lib/engine/fieldPatterns';
 const HEADER_FILL: ExcelJS.Fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF3A4250' } };
 const HEADER_FONT: Partial<ExcelJS.Font> = { color: { argb: 'FFFFFFFF' }, bold: true };
 
-const RISK_FILL: Record<string, string> = {
-  CRITICAL: 'FFF8D7DA',
-  HIGH: 'FFFCE4CC',
-  MEDIUM: 'FFFDF3CD',
-  LOW: 'FFE2F0E5'
-};
-
 const CRITERION_FILL: Record<string, string> = {
   PASS: 'FFDBF2E3',
   CONDITIONAL_PASS: 'FFFCEFD1',
@@ -52,7 +45,6 @@ export async function generateReportWorkbook(tenderId: string): Promise<Buffer> 
     include: {
       eligibilityCriteria: { include: { evidenceFile: true }, orderBy: [{ mandatory: 'desc' }, { category: 'asc' }] },
       submissionDocuments: { include: { mappedCompanyFile: true }, orderBy: [{ mandatory: 'desc' }, { name: 'asc' }] },
-      riskItems: { orderBy: { riskLevel: 'asc' } },
       extractedFields: {
         where: { supersededById: null },
         include: { sourceFile: true },
@@ -90,7 +82,6 @@ export async function generateReportWorkbook(tenderId: string): Promise<Buffer> 
     { field: 'Ready-to-Submit Gate Met', value: tender.readyToSubmit ? 'YES' : 'NO' },
     { field: 'Mandatory Eligibility Criteria', value: `${mandatoryCriteria.length - openMandatoryCriteria.length} of ${mandatoryCriteria.length} passed` },
     { field: 'Mandatory Submission Documents', value: `${mandatoryDocs.length - openMandatoryDocs.length} of ${mandatoryDocs.length} ready/submitted` },
-    { field: 'Risks Flagged', value: `${tender.riskItems.length} total (${tender.riskItems.filter((r) => r.riskLevel === 'CRITICAL').length} critical, ${tender.riskItems.filter((r) => r.riskLevel === 'HIGH').length} high)` },
     { field: 'Report Generated', value: new Date().toISOString() },
     { field: 'Disclaimer', value: 'This report supports a bid/no-bid decision. It does not guarantee that this tender will be awarded.' }
   ]);
@@ -150,9 +141,16 @@ export async function generateReportWorkbook(tenderId: string): Promise<Buffer> 
     { header: 'Clause', key: 'clause', width: 30 }
   ];
   for (const f of screeningFields) {
+    const conflicts = f.conflicts as { value: string; filename: string; page: number | null; clause: string | null }[] | null;
+    const value =
+      f.status === 'NOT_MENTIONED'
+        ? 'Not mentioned in document'
+        : f.status === 'CLARIFICATION_REQUIRED' && conflicts?.length
+          ? conflicts.map((c) => `"${c.value}" (${c.filename}${c.page ? `, p.${c.page}` : ''})`).join(' vs. ')
+          : f.value ?? '';
     const row = fields.addRow({
       field: f.fieldLabel,
-      value: f.status === 'NOT_MENTIONED' ? 'Not mentioned in document' : f.value ?? '',
+      value,
       status: f.status.replace(/_/g, ' '),
       file: f.sourceFile?.filename ?? (f.clause?.startsWith('Manually entered') ? f.clause : ''),
       page: f.page ?? '',
@@ -162,29 +160,7 @@ export async function generateReportWorkbook(tenderId: string): Promise<Buffer> 
   }
   styleHeader(fields);
 
-  // 5. Risk Register
-  const risks = workbook.addWorksheet('Risk Register');
-  risks.columns = [
-    { header: 'Risk Level', key: 'level', width: 14 },
-    { header: 'Description', key: 'description', width: 55 },
-    { header: 'Source', key: 'source', width: 25 },
-    { header: 'Mitigation', key: 'mitigation', width: 40 },
-    { header: 'Owner', key: 'owner', width: 16 }
-  ];
-  for (const r of tender.riskItems) {
-    const row = risks.addRow({
-      level: r.riskLevel,
-      description: r.description,
-      source: [r.clause, r.page ? `p.${r.page}` : null].filter(Boolean).join(' / ') || 'Not sectioned',
-      mitigation: r.mitigation ?? 'Not yet documented',
-      owner: r.owner ?? ''
-    });
-    fillCell(row.getCell('level'), RISK_FILL[r.riskLevel]);
-    row.alignment = { wrapText: true, vertical: 'top' };
-  }
-  styleHeader(risks);
-
-  // 6. Document Index
+  // 5. Document Index
   const docs = workbook.addWorksheet('Document Index');
   docs.columns = [
     { header: 'Document', key: 'name', width: 30 },

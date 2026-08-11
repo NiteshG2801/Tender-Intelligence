@@ -9,33 +9,67 @@ const STANDARD_VOLUMES: StandardVolume[] = [
   { label: 'Bill of Quantities', synonyms: ['bill of quantities', 'boq', 'schedule of quantities', 'schedule of rates'] },
   { label: 'Technical Specifications', synonyms: ['technical specification', 'technical specifications', 'specification of works'] },
   { label: 'Qualification / Eligibility Criteria', synonyms: ['qualification criteria', 'eligibility criteria', 'criteria for qualification'] },
-  { label: 'Drawings', synonyms: ['drawing', 'drawings', 'design drawings'] }
+  { label: 'Drawings', synonyms: ['drawing', 'drawings', 'design drawings'] },
+  { label: 'Annexures / Appendices', synonyms: ['annexure', 'annex ', 'appendix', 'appendices'] },
+  { label: 'Forms / Schedules', synonyms: ['form of tender', 'prescribed format', 'proforma', 'schedule of'] }
 ];
+
+export interface VolumeCheckSection {
+  heading?: string | null;
+  text?: string | null;
+  pageNumber?: number | null;
+}
 
 export interface VolumeCheckInput {
   filename: string;
-  sections: { heading?: string | null; text?: string | null }[];
+  sections: VolumeCheckSection[];
+}
+
+export interface VolumeEvidence {
+  filename: string;
+  heading?: string | null;
+  pageNumber?: number | null;
+}
+
+export interface VolumeStatus {
+  label: string;
+  detected: boolean;
+  evidence?: VolumeEvidence;
+}
+
+/**
+ * Identifies which standard tender volumes are actually present in the
+ * uploaded package, with a filename/heading/page citation for each match --
+ * not just which ones look missing. Matches against filenames first (a
+ * volume named "BOQ.xlsx" shouldn't need "bill of quantities" to appear
+ * inside the file itself), then section headings and full text.
+ */
+export function checkStandardVolumes(files: VolumeCheckInput[]): VolumeStatus[] {
+  return STANDARD_VOLUMES.map((volume) => {
+    for (const file of files) {
+      const filenameLower = file.filename.toLowerCase();
+      if (volume.synonyms.some((syn) => filenameLower.includes(syn))) {
+        return { label: volume.label, detected: true, evidence: { filename: file.filename } };
+      }
+      for (const section of file.sections) {
+        const haystack = `${(section.heading ?? '').toLowerCase()} ${(section.text ?? '').toLowerCase()}`;
+        if (volume.synonyms.some((syn) => haystack.includes(syn))) {
+          return {
+            label: volume.label,
+            detected: true,
+            evidence: { filename: file.filename, heading: section.heading, pageNumber: section.pageNumber }
+          };
+        }
+      }
+    }
+    return { label: volume.label, detected: false };
+  });
 }
 
 export function detectMissingVolumes(files: VolumeCheckInput[]): string[] {
-  // Headings alone under-detect badly: PDF-derived sections never carry a
-  // heading (pages are tagged by number only, see src/lib/parsing/pdf.ts),
-  // so a tender uploaded purely as PDFs -- the common case -- would always
-  // report every standard volume missing regardless of what the pages
-  // actually say. Searching each section's full text fixes that.
-  const haystacks = files.flatMap((f) => [
-    f.filename.toLowerCase(),
-    ...f.sections.map((s) => (s.heading ?? '').toLowerCase()),
-    ...f.sections.map((s) => (s.text ?? '').toLowerCase())
-  ]);
-  const combined = haystacks.join(' \n ');
-
-  const missing: string[] = [];
-  for (const volume of STANDARD_VOLUMES) {
-    const found = volume.synonyms.some((syn) => combined.includes(syn));
-    if (!found) missing.push(volume.label);
-  }
-  return missing;
+  return checkStandardVolumes(files)
+    .filter((v) => !v.detected)
+    .map((v) => v.label);
 }
 
 const ADDENDUM_RE = /(addendum|corrigendum|amendment)[\s_-]*(\d+)?/i;

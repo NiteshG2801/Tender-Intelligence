@@ -1,4 +1,4 @@
-import { classifyMandatory, extractExcerpt, findAllKeywordHits, normalizeValue } from './textUtils';
+import { classifyMandatory, extractExcerpt, findAllKeywordHits, getLineNumber, normalizeValue } from './textUtils';
 import type { CorpusChunk, CriterionResult } from './types';
 
 interface Cluster {
@@ -51,6 +51,7 @@ export function detectEligibilityCriteria(corpus: CorpusChunk[]): CriterionResul
           sourceFileId: chunk.fileId,
           page: chunk.page,
           clause: chunk.heading,
+          line: getLineNumber(chunk.text, hit.index),
           mandatory: classifyMandatory(excerpt)
         });
       }

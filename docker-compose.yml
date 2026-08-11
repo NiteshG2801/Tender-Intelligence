@@ -50,6 +50,40 @@ services:
       exit 0
       "
 
+  # Self-hosted, open-source LLM runtime for the AI Assistant (Phase 2, Feature
+  # 15) -- no external API key, no per-request cost, nothing leaves this
+  # machine. The app degrades gracefully (a clear "not available" message,
+  # not an error) if this service or the pulled model isn't ready yet.
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes:
+      - ollama-data:/root/.ollama
+    ports:
+      - '127.0.0.1:11434:11434'
+    healthcheck:
+      test: ['CMD', 'ollama', 'list']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # One-shot: pulls the configured model into the ollama volume on first
+  # boot, then exits. Safe to leave running on every `docker compose up` --
+  # `ollama pull` is a no-op once the model is already present locally.
+  pull-ollama-model:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:3b}
+    entrypoint: >
+      /bin/sh -c "
+      ollama pull $$OLLAMA_MODEL &&
+      exit 0
+      "
+
   app:
     build:
       context: .
@@ -70,6 +104,8 @@ services:
       S3_REGION: us-east-1
       S3_FORCE_PATH_STYLE: 'true'
       TESSDATA_PATH: /app/tessdata
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:3b}
       NODE_ENV: production
     ports:
       - '3000:3000'
@@ -77,3 +113,4 @@ services:
 volumes:
   postgres-data:
   minio-data:
+  ollama-data:

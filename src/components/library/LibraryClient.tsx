@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input, Label } from '@/components/ui/Input';
@@ -149,6 +150,9 @@ export function LibraryClient({ documents: initialDocs, canEdit, canDelete }: { 
             </div>
             <div className="flex items-center gap-2 shrink-0">
               {d.expiryDate && <Badge tone={expiryTone(d.expiryDate)}>{expiryTone(d.expiryDate) === 'fail' ? 'EXPIRED' : expiryTone(d.expiryDate) === 'conditional' ? 'EXPIRING SOON' : 'VALID'}</Badge>}
+              <Link href={`/library/${d.id}/view`} className="text-xs text-accent-600 hover:underline">
+                View
+              </Link>
               <a href={`/api/library/${d.id}/download`} className="text-xs text-accent-600 hover:underline">
                 Download
               </a>

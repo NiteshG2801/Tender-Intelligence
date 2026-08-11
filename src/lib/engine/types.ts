@@ -9,6 +9,15 @@ export interface CorpusChunk {
   text: string;
 }
 
+export interface ConflictEvidence {
+  value: string;
+  filename: string;
+  sourceFileId: string | null;
+  page: number | null;
+  clause: string | null;
+  line: number | null;
+}
+
 export interface FieldExtractionResult {
   fieldKey: string;
   fieldLabel: string;
@@ -16,7 +25,9 @@ export interface FieldExtractionResult {
   sourceFileId: string | null;
   page: number | null;
   clause: string | null;
+  line: number | null;
   status: 'CONFIRMED' | 'NEEDS_REVIEW' | 'NOT_MENTIONED' | 'CLARIFICATION_REQUIRED';
+  conflicts?: ConflictEvidence[];
   supersedes?: {
     value: string;
     sourceFileId: string | null;
@@ -31,15 +42,8 @@ export interface CriterionResult {
   sourceFileId: string | null;
   page: number | null;
   clause: string | null;
+  line: number | null;
   mandatory: boolean;
-}
-
-export interface RiskResult {
-  description: string;
-  sourceFileId: string | null;
-  page: number | null;
-  clause: string | null;
-  riskLevel: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 }
 
 export interface DocumentResult {
@@ -49,11 +53,11 @@ export interface DocumentResult {
   sourceFileId: string | null;
   page: number | null;
   clause: string | null;
+  line: number | null;
 }
 
 export interface AnalysisEngine {
   extractFields(corpus: CorpusChunk[]): FieldExtractionResult[];
   detectEligibilityCriteria(corpus: CorpusChunk[]): CriterionResult[];
-  detectRisks(corpus: CorpusChunk[]): RiskResult[];
   detectSubmissionDocuments(corpus: CorpusChunk[]): DocumentResult[];
 }

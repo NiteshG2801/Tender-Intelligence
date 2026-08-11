@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 const db = new PrismaClient();
 
 const DEMO_USERS: { email: string; name: string; role: Role; password: string }[] = [
-  { email: 'admin@demo.test', name: 'Asha Admin', role: 'ADMIN', password: 'admin123' },
+  { email: 'info@goodwilladvance.com', name: 'GACC', role: 'ADMIN', password: 'admin123' },
   { email: 'bidmanager@demo.test', name: 'Bilal Bid Manager', role: 'BID_MANAGER', password: 'bidmanager123' },
   { email: 'reviewer@demo.test', name: 'Reva Reviewer', role: 'REVIEWER', password: 'reviewer123' },
   { email: 'viewer@demo.test', name: 'Vik Viewer', role: 'VIEWER', password: 'viewer123' }

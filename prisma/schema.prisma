@@ -73,6 +73,7 @@ model User {
   createdAt    DateTime   @default(now())
   sessions     Session[]
   auditLogs    AuditLog[]
+  filledForms  FilledFormOutput[]
 }
 
 model Session {
@@ -104,6 +105,7 @@ model Tender {
   riskItems           RiskItem[]
   clarifications      ClarificationQuestion[]
   auditLogs           AuditLog[]
+  filledForms         FilledFormOutput[]
 }
 
 model TenderFile {
@@ -125,8 +127,26 @@ model TenderFile {
   criteria        EligibilityCriterion[]
   documents       SubmissionDocument[]
   risks           RiskItem[]
+  filledForms     FilledFormOutput[]
 
   @@index([tenderId])
+}
+
+model FilledFormOutput {
+  id           String     @id @default(cuid())
+  tenderId     String
+  tender       Tender     @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  sourceFileId String
+  sourceFile   TenderFile @relation(fields: [sourceFileId], references: [id], onDelete: Cascade)
+  storageKey   String
+  filename     String
+  mimeType     String
+  values       Json
+  createdById  String?
+  createdBy    User?      @relation(fields: [createdById], references: [id])
+  createdAt    DateTime   @default(now())
+
+  @@index([sourceFileId])
 }
 
 model FileSection {
@@ -152,9 +172,11 @@ model ExtractedField {
   fieldLabel     String
   value          String?
   sourceFileId   String?
-  sourceFile     TenderFile?          @relation(fields: [sourceFileId], references: [id])
+  sourceFile     TenderFile?          @relation(fields: [sourceFileId], references: [id], onDelete: SetNull)
   page           Int?
   clause         String?
+  line           Int?
+  conflicts      Json?
   status         ExtractedFieldStatus
   supersededById String?              @unique
   supersededBy   ExtractedField?      @relation("Supersession", fields: [supersededById], references: [id])
@@ -172,9 +194,10 @@ model EligibilityCriterion {
   category        String
   requirementText String
   sourceFileId    String?
-  sourceFile      TenderFile?             @relation(fields: [sourceFileId], references: [id])
+  sourceFile      TenderFile?             @relation(fields: [sourceFileId], references: [id], onDelete: SetNull)
   page            Int?
   clause          String?
+  line            Int?
   mandatory       Boolean                 @default(true)
   evidenceFileId  String?
   evidenceFile    CompanyDocumentLibrary? @relation(fields: [evidenceFileId], references: [id])
@@ -196,9 +219,10 @@ model SubmissionDocument {
   formatSpec          String?
   mandatory           Boolean                 @default(true)
   sourceFileId        String?
-  sourceFile          TenderFile?             @relation(fields: [sourceFileId], references: [id])
+  sourceFile          TenderFile?             @relation(fields: [sourceFileId], references: [id], onDelete: SetNull)
   page                Int?
   clause              String?
+  line                Int?
   mappedCompanyFileId String?
   mappedCompanyFile   CompanyDocumentLibrary? @relation(fields: [mappedCompanyFileId], references: [id])
   mappingConfirmed    Boolean                 @default(false)
@@ -231,7 +255,7 @@ model RiskItem {
   tender       Tender    @relation(fields: [tenderId], references: [id], onDelete: Cascade)
   description  String
   sourceFileId String?
-  sourceFile   TenderFile? @relation(fields: [sourceFileId], references: [id])
+  sourceFile   TenderFile? @relation(fields: [sourceFileId], references: [id], onDelete: SetNull)
   page         Int?
   clause       String?
   riskLevel    RiskLevel

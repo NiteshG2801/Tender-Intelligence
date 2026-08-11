@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth/session';
 import { FIELD_PATTERNS } from '@/lib/engine/fieldPatterns';
+import type { ConflictEvidence } from '@/lib/engine/types';
 import { ExtractedFieldsView } from '@/components/fields/ExtractedFieldsView';
 
 export default async function ScreeningPage({ params }: { params: { id: string } }) {
@@ -29,9 +30,12 @@ export default async function ScreeningPage({ params }: { params: { id: string }
       fieldLabel: f.fieldLabel,
       value: f.value,
       status: f.status,
+      sourceFileId: f.sourceFile?.id ?? null,
       sourceFilename: f.sourceFile?.filename ?? null,
       page: f.page,
       clause: f.clause,
+      line: f.line,
+      conflicts: (f.conflicts as unknown as ConflictEvidence[] | null) ?? null,
       supersedesValue: f.supersedes[0]?.value ?? null
     }));
 

@@ -87,6 +87,21 @@ export function boundToSentence(text: string, fromIndex: number, maxChars: numbe
   return text.slice(fromIndex, end);
 }
 
+/**
+ * 1-based line number of a character offset within a chunk's text. This is
+ * relative to the extracted section/page text stored in FileSection, not the
+ * original document's typeset line numbering (which isn't recoverable from
+ * parsed text) -- an honest approximation, shown as "Line N" of the cited
+ * page/section rather than claimed as the document's own line numbers.
+ */
+export function getLineNumber(text: string, index: number): number {
+  let line = 1;
+  for (let i = 0; i < index && i < text.length; i++) {
+    if (text[i] === '\n') line++;
+  }
+  return line;
+}
+
 export interface KeywordHit {
   keyword: string;
   index: number;

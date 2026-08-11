@@ -1,10 +1,11 @@
 import { FIELD_PATTERNS, type FieldPattern } from './fieldPatterns';
-import { boundToSentence, extractExcerpt, normalizeValue } from './textUtils';
+import { boundToSentence, extractExcerpt, getLineNumber, normalizeValue } from './textUtils';
 import type { CorpusChunk, FieldExtractionResult } from './types';
 
 interface RawMatch {
   value: string;
   chunk: CorpusChunk;
+  matchIndex: number;
 }
 
 function findMatches(pattern: FieldPattern, corpus: CorpusChunk[]): RawMatch[] {
@@ -26,7 +27,7 @@ function findMatches(pattern: FieldPattern, corpus: CorpusChunk[]): RawMatch[] {
       }
 
       if (value) {
-        matches.push({ value, chunk });
+        matches.push({ value, chunk, matchIndex: idx });
         break; // one match per chunk per field is enough citation-wise
       }
     }
@@ -64,6 +65,7 @@ export function extractFields(corpus: CorpusChunk[]): FieldExtractionResult[] {
         sourceFileId: null,
         page: null,
         clause: null,
+        line: null,
         status: 'NOT_MENTIONED'
       });
       continue;
@@ -81,6 +83,7 @@ export function extractFields(corpus: CorpusChunk[]): FieldExtractionResult[] {
         sourceFileId: winner.chunk.fileId,
         page: winner.chunk.page,
         clause: winner.chunk.heading,
+        line: getLineNumber(winner.chunk.text, winner.matchIndex),
         status: 'CONFIRMED',
         supersedes: supersededPrior
           ? {
@@ -96,19 +99,27 @@ export function extractFields(corpus: CorpusChunk[]): FieldExtractionResult[] {
 
     const distinctValues = new Set(baseMatches.map((m) => normalizeValue(m.value)));
     if (distinctValues.size > 1) {
-      const summary = baseMatches
-        .filter((m, i, arr) => arr.findIndex((o) => normalizeValue(o.value) === normalizeValue(m.value)) === i)
-        .map((m) => `"${m.value}" (${m.chunk.filename}${m.chunk.page ? `, p.${m.chunk.page}` : ''})`)
-        .join(' vs. ');
+      const distinctMatches = baseMatches.filter(
+        (m, i, arr) => arr.findIndex((o) => normalizeValue(o.value) === normalizeValue(m.value)) === i
+      );
 
       results.push({
         fieldKey: pattern.key,
         fieldLabel: pattern.label,
-        value: `CONFLICTING VALUES FOUND: ${summary}`,
+        value: null,
         sourceFileId: baseMatches[0].chunk.fileId,
         page: baseMatches[0].chunk.page,
         clause: baseMatches[0].chunk.heading,
-        status: 'CLARIFICATION_REQUIRED'
+        line: getLineNumber(baseMatches[0].chunk.text, baseMatches[0].matchIndex),
+        status: 'CLARIFICATION_REQUIRED',
+        conflicts: distinctMatches.map((m) => ({
+          value: m.value,
+          filename: m.chunk.filename,
+          sourceFileId: m.chunk.fileId,
+          page: m.chunk.page,
+          clause: m.chunk.heading,
+          line: getLineNumber(m.chunk.text, m.matchIndex)
+        }))
       });
       continue;
     }
@@ -121,6 +132,7 @@ export function extractFields(corpus: CorpusChunk[]): FieldExtractionResult[] {
       sourceFileId: first.chunk.fileId,
       page: first.chunk.page,
       clause: first.chunk.heading,
+      line: getLineNumber(first.chunk.text, first.matchIndex),
       status: 'CONFIRMED'
     });
   }

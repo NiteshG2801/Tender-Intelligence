@@ -1,18 +1,54 @@
 import Link from 'next/link';
 import { db } from '@/lib/db';
+import { getCurrentUser } from '@/lib/auth/session';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { TenderStatusBadge } from '@/components/ui/Badge';
 import { guessDateFromText, daysUntil } from '@/lib/dateGuess';
+import { DeleteTenderButton } from '@/components/dashboard/DeleteTenderButton';
+
+interface DeadlineDisplay {
+  text: string;
+  tone: 'urgent' | 'normal' | 'faint';
+}
+
+/**
+ * Never invents a deadline: NOT_MENTIONED / missing means "not available",
+ * and a CLARIFICATION_REQUIRED (conflicting values found across documents)
+ * is surfaced as a conflict rather than silently picking one side.
+ */
+function describeDeadline(field: { value: string | null; status: string } | undefined, now: Date): DeadlineDisplay {
+  if (!field || field.status === 'NOT_MENTIONED' || !field.value) {
+    return { text: 'Submission deadline not available', tone: 'faint' };
+  }
+  if (field.status === 'CLARIFICATION_REQUIRED') {
+    return { text: 'Conflicting deadlines found in documents — needs review', tone: 'urgent' };
+  }
+
+  const guessed = guessDateFromText(field.value);
+  if (!guessed) {
+    return { text: `Submission deadline: ${field.value}`, tone: 'normal' };
+  }
+
+  const remaining = daysUntil(guessed, now);
+  if (remaining < 0) return { text: 'Submission deadline passed', tone: 'urgent' };
+  if (remaining === 0) return { text: 'Due today', tone: 'urgent' };
+  if (remaining === 1) return { text: '1 day remaining', tone: 'urgent' };
+  return { text: `${remaining} days remaining`, tone: remaining < 7 ? 'urgent' : 'normal' };
+}
 
 export default async function DashboardPage() {
+  const user = await getCurrentUser();
+  const canDelete = user?.role === 'ADMIN' || user?.role === 'BID_MANAGER';
+
   const tenders = await db.tender.findMany({
     orderBy: { updatedAt: 'desc' },
     include: {
-      _count: { select: { eligibilityCriteria: true, submissionDocuments: true } },
+      _count: { select: { eligibilityCriteria: true, submissionDocuments: true, files: true } },
       extractedFields: {
         where: { fieldKey: 'submissionDeadline', supersededById: null },
-        take: 1
+        take: 1,
+        select: { value: true, status: true }
       }
     }
   });
@@ -39,36 +75,39 @@ export default async function DashboardPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {tenders.map((t) => {
-          const deadlineText = t.extractedFields[0]?.value ?? null;
-          const guessedDate = guessDateFromText(deadlineText);
-          const remaining = guessedDate ? daysUntil(guessedDate, now) : null;
+          const deadline = describeDeadline(t.extractedFields[0], now);
 
           return (
             <Link key={t.id} href={`/tenders/${t.id}/upload`}>
               <Card padding="md" className="h-full hover:shadow-raised transition-shadow cursor-pointer">
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <p className="text-sm font-semibold text-ink line-clamp-2">{t.title}</p>
-                  <TenderStatusBadge status={t.status} />
+                  <div className="flex items-center gap-2 shrink-0">
+                    <TenderStatusBadge status={t.status} />
+                    {canDelete && <DeleteTenderButton tenderId={t.id} tenderTitle={t.title} />}
+                  </div>
                 </div>
                 <p className="text-xs text-ink-soft mb-3">
                   {t.number ? `No. ${t.number}` : 'No tender number'}
                   {t.authority ? ` · ${t.authority}` : ''}
                 </p>
                 <div className="flex items-center gap-4 text-xs text-ink-faint">
+                  <span>{t._count.files} file(s)</span>
                   <span>{t._count.eligibilityCriteria} criteria</span>
                   <span>{t._count.submissionDocuments} documents</span>
                 </div>
-                {deadlineText && (
-                  <p className="text-xs text-ink-faint mt-2 border-t border-black/5 pt-2">
-                    Submission deadline: {deadlineText}
-                    {remaining !== null && (
-                      <span className={remaining < 7 ? ' text-status-fail-fg font-semibold' : ' text-ink-soft'}>
-                        {' '}
-                        (~{remaining >= 0 ? `${remaining}d left` : 'past'})
-                      </span>
-                    )}
-                  </p>
-                )}
+                <p
+                  className={
+                    'text-xs mt-2 border-t border-black/5 pt-2 font-semibold ' +
+                    (deadline.tone === 'urgent'
+                      ? 'text-status-fail-fg'
+                      : deadline.tone === 'faint'
+                        ? 'text-ink-faint font-normal'
+                        : 'text-ink-soft')
+                  }
+                >
+                  {deadline.text}
+                </p>
                 {t.readyToSubmit && <p className="text-xs text-status-pass-fg font-semibold mt-2">Ready-to-submit gate met</p>}
               </Card>
             </Link>
