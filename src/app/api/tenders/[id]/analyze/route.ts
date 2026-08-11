@@ -5,6 +5,7 @@ import { recordAudit } from '@/lib/audit';
 import { buildCorpus, analysisEngine } from '@/lib/engine';
 import { persistCriteria, persistDocuments, persistExtractedFields, persistRisks } from '@/lib/engine/persist';
 import { syncTenderStatusFromVerdict } from '@/lib/tenderStatus';
+import { backfillTenderMetadata } from '@/lib/tenderMetadata';
 
 export const runtime = 'nodejs';
 
@@ -43,6 +44,10 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
   // that adds a new mandatory item can never leave a stale ELIGIBLE badge
   // showing. Also recomputes the readyToSubmit gate.
   await syncTenderStatusFromVerdict(tender.id);
+
+  // Fills in the tender number/authority/issue date/estimated value from the
+  // fields just extracted, so the user only had to type a title at creation.
+  await backfillTenderMetadata(tender.id);
 
   await recordAudit(db, {
     userId: user.id,

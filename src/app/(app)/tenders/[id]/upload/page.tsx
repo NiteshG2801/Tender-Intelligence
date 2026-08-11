@@ -35,6 +35,7 @@ export default async function UploadPage({ params }: { params: { id: string } })
             sectionIndex: s.sectionIndex,
             pageNumber: s.pageNumber,
             heading: s.heading,
+            text: s.text,
             charCount: s.charCount,
             needsOcrReview: s.needsOcrReview,
             ocrApplied: s.ocrApplied

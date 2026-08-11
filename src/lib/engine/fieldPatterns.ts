@@ -16,8 +16,33 @@ const PERCENTAGE = /\d+(?:\.\d+)?\s?%/;
 const DATE = /\d{1,2}(?:st|nd|rd|th)?[\s\/\-.]+(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|\d{1,2})[\s\/\-.,]+\d{2,4}/i;
 const DURATION = /\d+\s?(?:calendar\s+)?(?:days|day|weeks|week|months|month|years|year)/i;
 
+// Tender reference numbers vary too much in format for a label-relative
+// capture; instead this matches the self-describing shape most reference
+// numbers actually have (letters/digits in 2+ slash/hyphen/dot-separated
+// segments, e.g. "NIT/2026/AB/45" or "F.No.12/2026-27") wherever it occurs
+// near the label, the same way the CURRENCY/DATE patterns don't need to
+// anchor to the label position either.
+const REFERENCE_NUMBER = /\b[A-Za-z0-9]+(?:[/\-.][A-Za-z0-9]+){1,6}\b/;
+
 export const FIELD_PATTERNS: FieldPattern[] = [
   // --- Phase 2: screening fields ---
+  {
+    key: 'tenderNumber',
+    label: 'Tender / NIT Number',
+    group: 'screening',
+    synonyms: ['tender no', 'tender number', 'nit no', 'nit number', 'bid no', 'reference no', 'rfp no', 'e-tender no'],
+    mode: 'value',
+    valueRegex: REFERENCE_NUMBER,
+    lookaheadChars: 150
+  },
+  {
+    key: 'tenderIssueDate',
+    label: 'Tender Issue Date',
+    group: 'screening',
+    synonyms: ['date of issue', 'issued on', 'tender issue date', 'nit issued on', 'date of publication'],
+    mode: 'value',
+    valueRegex: DATE
+  },
   {
     key: 'procuringAuthority',
     label: 'Procuring Authority',

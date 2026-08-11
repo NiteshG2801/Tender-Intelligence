@@ -14,11 +14,20 @@ const STANDARD_VOLUMES: StandardVolume[] = [
 
 export interface VolumeCheckInput {
   filename: string;
-  sections: { heading?: string | null }[];
+  sections: { heading?: string | null; text?: string | null }[];
 }
 
 export function detectMissingVolumes(files: VolumeCheckInput[]): string[] {
-  const haystacks = files.flatMap((f) => [f.filename.toLowerCase(), ...f.sections.map((s) => (s.heading ?? '').toLowerCase())]);
+  // Headings alone under-detect badly: PDF-derived sections never carry a
+  // heading (pages are tagged by number only, see src/lib/parsing/pdf.ts),
+  // so a tender uploaded purely as PDFs -- the common case -- would always
+  // report every standard volume missing regardless of what the pages
+  // actually say. Searching each section's full text fixes that.
+  const haystacks = files.flatMap((f) => [
+    f.filename.toLowerCase(),
+    ...f.sections.map((s) => (s.heading ?? '').toLowerCase()),
+    ...f.sections.map((s) => (s.text ?? '').toLowerCase())
+  ]);
   const combined = haystacks.join(' \n ');
 
   const missing: string[] = [];

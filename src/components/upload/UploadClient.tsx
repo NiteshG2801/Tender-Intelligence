@@ -11,6 +11,7 @@ interface SectionRow {
   sectionIndex: number;
   pageNumber: number | null;
   heading: string | null;
+  text?: string | null;
   charCount: number;
   needsOcrReview: boolean;
   ocrApplied: boolean;
@@ -138,7 +139,7 @@ export function UploadClient({
             ref={inputRef}
             type="file"
             multiple
-            accept=".zip,.pdf,.docx,.xlsx"
+            accept=".zip,.pdf,.docx,.xlsx,.xlsm"
             className="hidden"
             onChange={(e) => e.target.files && uploadFiles(e.target.files)}
           />
@@ -146,8 +147,8 @@ export function UploadClient({
             {uploading ? 'Uploading and parsing…' : 'Drag & drop tender files here, or click to browse'}
           </p>
           <p className="text-xs text-ink-faint mt-1">
-            ZIP, PDF, DOCX, XLSX — single files, volumes, or addenda (legacy binary .doc/.xls aren't supported; save
-            as .docx/.xlsx first)
+            ZIP, PDF, DOCX, XLSX, XLSM (incl. BOQ workbooks) — single files, volumes, or addenda (legacy binary
+            .doc/.xls aren't supported; save as .docx/.xlsx first)
           </p>
         </Card>
       ) : (

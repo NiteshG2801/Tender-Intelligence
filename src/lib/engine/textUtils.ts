@@ -6,12 +6,22 @@ export function normalizeValue(v: string): string {
     .trim();
 }
 
-// A '.' immediately followed by a digit is almost always a decimal point
-// (e.g. "0.5%", "Rs.100") rather than a sentence end, so it's excluded when
-// hunting for real sentence boundaries.
+// Common abbreviations whose period doesn't end a sentence even though it's
+// followed by a space -- most importantly "Rs." (a very common Indian
+// currency prefix, e.g. "Rs. 5,00,000"), where treating it as a sentence end
+// truncated the search window right before the amount it was introducing.
+const ABBREVIATIONS = new Set(['rs', 'no', 'nos', 'mr', 'mrs', 'ms', 'dr', 'vs', 'st', 'fig', 'pg', 'pp', 'vol', 'para', 'sec', 'cl', 'sr', 'jr']);
+
 function isRealSentenceBoundary(text: string, periodIndex: number): boolean {
+  // A '.' immediately followed by a digit is almost always a decimal point
+  // (e.g. "0.5%", "Rs.100") rather than a sentence end.
   const next = text[periodIndex + 1];
-  return !next || !/\d/.test(next);
+  if (next && /\d/.test(next)) return false;
+
+  const wordBefore = text.slice(Math.max(0, periodIndex - 6), periodIndex).match(/([a-zA-Z]+)$/);
+  if (wordBefore && ABBREVIATIONS.has(wordBefore[1].toLowerCase())) return false;
+
+  return true;
 }
 
 function findSentenceEndIndex(text: string, fromIndex: number, maxIndex: number): number {
@@ -34,22 +44,32 @@ function findSentenceStartIndex(text: string, fromIndex: number, minIndex: numbe
 
 /**
  * Extracts a readable excerpt around a keyword match: expands to sentence
- * boundaries (. or newline, decimal points excluded) with a hard cap so a
- * single run-on paragraph can't produce an unbounded "requirement text".
+ * boundaries (. or newline, decimal points excluded).
+ *
+ * The backward search is NOT capped to a fixed lookback window — an earlier
+ * version stopped hunting for a sentence start 300 chars before the match,
+ * so a requirement with no period in that stretch (e.g. a clause with
+ * sub-bullets, or one that opens the page) had its opening words silently
+ * cut off. Each chunk is already bounded to one page/section (see
+ * buildCorpus), so searching all the way back to the start of the chunk is
+ * safe and never actually unbounded. If no sentence boundary exists at all,
+ * the excerpt falls back to the start of the chunk rather than an arbitrary
+ * cutoff -- the beginning of the requirement is never trimmed away.
+ *
+ * maxLen only trims the END of a very long excerpt (with an ellipsis), never
+ * the start, so a requirement's opening text always survives intact.
  */
-export function extractExcerpt(text: string, matchIndex: number, matchLength: number, maxLen = 500): string {
-  const searchStart = Math.max(0, matchIndex - 300);
-  const before = findSentenceStartIndex(text, matchIndex, searchStart);
+export function extractExcerpt(text: string, matchIndex: number, matchLength: number, maxLen = 800): string {
+  const before = findSentenceStartIndex(text, matchIndex, 0);
   const newlineBefore = text.lastIndexOf('\n', matchIndex);
-  const start = Math.max(searchStart, before === -1 ? 0 : before + 1, newlineBefore === -1 ? 0 : newlineBefore + 1);
+  const start = Math.max(before === -1 ? 0 : before + 1, newlineBefore === -1 ? 0 : newlineBefore + 1);
 
-  const searchEnd = Math.min(text.length, matchIndex + matchLength + 400);
-  const afterDot = findSentenceEndIndex(text, matchIndex + matchLength, searchEnd);
+  const afterDot = findSentenceEndIndex(text, matchIndex + matchLength, text.length);
   const afterNewline = text.indexOf('\n', matchIndex + matchLength);
-  let end = searchEnd;
+  let end = text.length;
   if (afterDot !== -1) end = Math.min(end, afterDot + 1);
-  if (afterNewline !== -1 && afterNewline < searchEnd) end = Math.min(end, afterNewline + 1);
-  if (end <= matchIndex) end = searchEnd;
+  if (afterNewline !== -1) end = Math.min(end, afterNewline + 1);
+  if (end <= matchIndex) end = text.length;
 
   const excerpt = text.slice(start, end).trim();
   return excerpt.length > maxLen ? `${excerpt.slice(0, maxLen).trim()}…` : excerpt;

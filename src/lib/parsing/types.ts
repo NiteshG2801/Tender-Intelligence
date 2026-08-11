@@ -27,7 +27,11 @@ export function detectKind(filename: string, mimeType?: string): SupportedKind {
   // .doc/.xls files use -- routing those here would fail to parse anyway,
   // so they're reported as unsupported rather than silently mis-typed.
   if (ext === 'docx') return 'docx';
-  if (ext === 'xlsx') return 'xlsx';
+  // .xlsm (macro-enabled) is read the same way as .xlsx -- it's the same
+  // OOXML zip container with an added VBA project part that ExcelJS ignores
+  // on read and that is never touched, since the original upload is stored
+  // and served back as-is rather than re-saved through ExcelJS.
+  if (ext === 'xlsx' || ext === 'xlsm') return 'xlsx';
   if (ext === 'zip') return 'zip';
   return 'unsupported';
 }
