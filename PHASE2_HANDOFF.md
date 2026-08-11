@@ -13,10 +13,11 @@ Generated from direct inspection of the actual repository/Git state, not from co
 
 ```
 Current branch: main
-Current commit: da97562 "docs: add Phase 2 context-handoff files" (HEAD, matches origin/main and origin/master)
+Current commit: 2c5b82a "Phase 2: dashboard/tender lifecycle, structured citations, AI Assistant, form auto-fill"
+Pushed to origin main and master (fast-forward, both in sync).
 ```
 
-**Working tree has substantial uncommitted changes** — everything described in §4 below is sitting uncommitted in the working directory. Nothing from this session has been committed or pushed yet. `tsc --noEmit` and `next build` both pass clean against the current working tree.
+Working tree is clean — this batch is committed and pushed. `tsc --noEmit` and `next build` both pass clean.
 
 ## 3. Phase 1 Status: COMPLETE, LIVE, VERIFIED (unchanged this session)
 
@@ -89,7 +90,9 @@ Admin re-seeded as GACC / `info@goodwilladvance.com` (§4 item 14). No auth mech
 
 ## 12. Deployment Status
 
-**Unchanged — the live VPS (`http://76.13.42.128:3000`, Hostinger VM `1340184`) is still running the old pre-Phase-2 commit.** Nothing in this session was pushed or deployed, per the standing "don't redeploy just because a session ran" instruction — deploy only when asked. Deploying this batch will also need the VPS's `docker-compose.yml`/environment updated for the new `ollama`/`pull-ollama-model` services and `OLLAMA_MODEL` env var, and enough VPS RAM for whatever model is configured (3B models are the practical floor for CPU-only hosts).
+**DEPLOYED — the live VPS (`http://76.13.42.128:3000`, Hostinger VM `1340184`) is now running commit `2c5b82a`, verified live**, at the user's explicit request this session. Deployment required `VPS_deleteProjectV1` + `VPS_createNewProjectV1` (content = the GitHub URL, not raw YAML — a plain repeat `docker_compose_up` on the existing project silently reused the old cached image instead of rebuilding; confirmed via the build log showing `app Skipped No image to be pulled` and the seed log still listing the old `admin@demo.test` account). **This delete+recreate step wipes the Postgres/MinIO volumes** — the user was told this explicitly and confirmed it was fine (the live site only had test/demo data). A VM snapshot was taken immediately beforehand as a safety net regardless. See [[tender_intelligence_deployment]] memory for the full mechanics.
+
+Post-deploy verification (live, via browser): login page no longer shows the demo-credential hint; login as `info@goodwilladvance.com` works and TopNav shows "GACC · ADMIN"; New Tender form is title-only; tab bar shows the new "AI Assistant" tab and no "Risks & Clarifications" tab; a test tender's AI Assistant correctly returned "Information not found in the available sources." (no documents uploaded, so no hallucination); tender/file delete works live (used it to clean up the test tender). VM metrics post-deploy: ~1.0GB RAM / ~5% CPU, no signs of resource pressure from adding Ollama — but see [[tender_intelligence_deployment]] for the standing capacity caveat (1 vCPU / 4GB total, shared with WordPress/n8n) that wasn't stress-tested under real AI Assistant load.
 
 ## 13. Tests Performed
 
