@@ -4,6 +4,7 @@ out/
 dist/
 .env
 .env.local
+.env.*.local
 *.log
 tessdata/
 storage-data/
@@ -11,3 +12,18 @@ minio-data/
 postgres-data/
 *.tsbuildinfo
 .claude/
+
+# Credential files (this project has no legitimate use for these file types)
+*.pem
+*.key
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Temporary / scratch files
+*.tmp
+*.bak
+_smoke_test_*.ts
