@@ -9,7 +9,7 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     ports:
-      - '127.0.0.1:5433:5432'
+      - '127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432'
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-tender}']
       interval: 5s
@@ -26,8 +26,8 @@ services:
     volumes:
       - minio-data:/data
     ports:
-      - '127.0.0.1:9000:9000'
-      - '127.0.0.1:9001:9001'
+      - '127.0.0.1:${MINIO_API_HOST_PORT:-9000}:9000'
+      - '127.0.0.1:${MINIO_CONSOLE_HOST_PORT:-9001}:9001'
     healthcheck:
       test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
       interval: 5s
@@ -60,7 +60,7 @@ services:
     volumes:
       - ollama-data:/root/.ollama
     ports:
-      - '127.0.0.1:11434:11434'
+      - '127.0.0.1:${OLLAMA_HOST_PORT:-11434}:11434'
     healthcheck:
       test: ['CMD', 'ollama', 'list']
       interval: 10s
@@ -108,7 +108,7 @@ services:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:3b}
       NODE_ENV: production
     ports:
-      - '3000:3000'
+      - '${APP_HOST_PORT:-3000}:3000'
 
 volumes:
   postgres-data:
